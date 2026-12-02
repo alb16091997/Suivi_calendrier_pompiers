@@ -151,9 +151,7 @@ $('gpsBtn').addEventListener('click',()=>{
   }
 }catch(e){
   $('gpsMessage').textContent='Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
-}  }catch(e){
-   $('gpsMessage').textContent='Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
-  }  $('gpsBtn').disabled=false;
+}  $('gpsBtn').disabled=false;
  },e=>{$('gpsMessage').textContent=e.code===1?'Autorisation refusée : active la localisation dans les réglages.':'Position GPS indisponible ou délai dépassé.';$('gpsBtn').disabled=false;},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
 });
 $('form').addEventListener('submit',e=>{
