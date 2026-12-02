@@ -156,19 +156,7 @@ input[type=file] {
 </div>
 
 <div id="map"></div>
-  
-<div class="panel">
-  <strong>🔎 Filtrer les adresses</strong>
-  <select id="statusFilter" style="width:100%;padding:12px;margin-top:10px;border-radius:7px;">
-    <option value="all">Toutes les adresses</option>
-    <option value="done">🟢 Maisons visitées</option>
-    <option value="todo">🟠 Maisons à faire</option>
-    <option value="absent">🔴 Personnes absentes</option>
-    <option value="refused">⚫ Refus</option>
-  </select>
-</div>
 
-<div id="map"></div>
 <div class="legend">
   <strong>Légende :</strong><br>
   <span class="dot green"></span> Visité<br>
@@ -210,11 +198,10 @@ const statusLabels = {
 };
 
 let markers = L.featureGroup().addTo(map);
-let importedRecords = [];
+
 // Nettoyage et affichage des données
 function displayRecords(records) {
 
-  importedRecords = records;
   markers.clearLayers();
 
   let quantity = 0;
@@ -222,12 +209,16 @@ function displayRecords(records) {
   let donations = 0;
   let mapped = 0;
 
-  const selectedStatus = document.getElementById('statusFilter').value;
+  records.forEach(record => {
 
-records.forEach(record => {
+    const lat = Number(record.lat);
+    const lon = Number(record.lon);
 
-    if (selectedStatus !== 'all' && record.status !== selectedStatus) {
-      return;
+    quantity += Number(record.qty || 0);
+    donations += Number(record.don || 0);
+
+    if (record.status === 'done') {
+      visited++;
     }
 
     // Pas de coordonnées : pas de point sur la carte
@@ -363,9 +354,6 @@ document.getElementById('importBtn')
 
   };
 
-  document.getElementById('statusFilter').addEventListener('change', () => {
-  displayRecords(importedRecords);
-});
   reader.readAsText(file);
 
 });
