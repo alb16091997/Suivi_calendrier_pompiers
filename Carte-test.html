@@ -156,7 +156,19 @@ input[type=file] {
 </div>
 
 <div id="map"></div>
+  
+<div class="panel">
+  <strong>🔎 Filtrer les adresses</strong>
+  <select id="statusFilter" style="width:100%;padding:12px;margin-top:10px;border-radius:7px;">
+    <option value="all">Toutes les adresses</option>
+    <option value="done">🟢 Maisons visitées</option>
+    <option value="todo">🟠 Maisons à faire</option>
+    <option value="absent">🔴 Personnes absentes</option>
+    <option value="refused">⚫ Refus</option>
+  </select>
+</div>
 
+<div id="map"></div>
 <div class="legend">
   <strong>Légende :</strong><br>
   <span class="dot green"></span> Visité<br>
