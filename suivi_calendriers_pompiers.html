@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#b91c1c">
+<title>Suivi des calendriers des pompiers</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#202124;background:#f4f5f7}
+*{box-sizing:border-box}body{margin:0;padding:18px}.app{max-width:900px;margin:auto}
+h1{font-size:1.5rem;margin:.2rem 0}.sub,.muted{color:#626b75;font-size:.9rem}
+.panel{background:white;border:1px solid #ddd;border-radius:14px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:#f2f3f5;border-radius:10px;padding:12px}.stat b{display:block;font-size:1.5rem}
+label{display:block;font-size:.85rem;font-weight:600;margin:9px 0 5px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #c8cdd2;border-radius:8px;font:inherit;background:white}
+button{border:1px solid #c8cdd2;border-radius:8px;padding:10px 13px;background:#fff;font-weight:600;cursor:pointer}
+button.primary{background:#b91c1c;color:white;border-color:#b91c1c}
+button:disabled{opacity:.55;cursor:wait}
+.row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1}
+.entry{border-top:1px solid #e4e6e8;padding:13px 0}.entry:first-child{border:0}
+.pill{font-size:.78rem;border:1px solid #ddd;border-radius:20px;padding:3px 8px;white-space:nowrap}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.actions button{font-size:.82rem;padding:7px 9px}
+#message{min-height:1.4em;color:#8b2525}.hidden{display:none}
+@media(max-width:560px){body{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div style="font-size:2rem">🚒</div><h1>Suivi des calendriers des pompiers</h1><div class="sub">Gestion individuelle des adresses de distribution</div></header>
+<section class="panel">
+<h2>Tableau de bord</h2>
+<div class="grid">
+<div class="stat">Adresses enregistrées<b id="total">0</b></div>
+<div class="stat">Maisons visitées<b id="done">0</b></div>
+<div class="stat">Progression<b id="progress">0 %</b></div>
+<div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
+<div class="stat">Dons récoltés<b id="donTotal">0 €</b></div>
+<div class="stat">Absents / à repasser<b id="absent">0</b></div>
+</div></section>
+<section class="panel">
+<h2 id="formTitle">Ajouter une adresse</h2>
+<button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
+<p class="muted" id="gpsMessage">Autorise la géolocalisation lorsque ton navigateur le demande. Vérifie toujours l'adresse trouvée.</p>
+<p class="muted" id="coords"></p>
+<form id="form">
+<label for="address">Adresse complète *</label><input id="address" required placeholder="Ex. 12 rue des Écoles">
+<div class="row"><div><label for="sector">Quartier / village</label><input id="sector" placeholder="Centre-bourg"></div><div><label for="date">Date du passage</label><input id="date" type="date"></div></div>
+<div class="row"><div><label for="status">État du passage</label><select id="status"><option value="todo">À faire</option><option value="done">Visité</option><option value="absent">Absent – à repasser</option><option value="refused">Refus</option></select></div><div><label for="qty">Calendriers distribués</label><input id="qty" type="number" min="0" step="1" value="0"></div></div>
+<label for="don">Don récolté (€)</label><input id="don" type="number" min="0" step="0.01" value="0">
+<label for="notes">Observations</label><textarea id="notes" rows="2" placeholder="À repasser le soir, portail fermé…"></textarea>
+<div class="row" style="margin-top:12px"><button class="primary" id="submitBtn" type="submit">Ajouter l'adresse</button><button id="cancelBtn" class="hidden" type="button">Annuler la modification</button></div>
+</form></section>
+<section class="panel">
+<h2>Répertoire des adresses</h2>
+<label for="search">Rechercher</label><input id="search" placeholder="Adresse, quartier, observation…">
+<label for="filter">Filtrer par état</label><select id="filter"><option value="all">Tous les états</option><option value="todo">À faire</option><option value="done">Visités</option><option value="absent">Absents</option><option value="refused">Refus</option></select>
+<p class="muted" id="count"></p><div id="list"></div><p class="muted" id="empty">Aucune adresse enregistrée.</p>
+</section>
+<section class="panel">
+<h2>Exporter et sauvegarder</h2>
+<p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
+<div class="row"><button class="primary" id="csvBtn">Exporter en CSV</button><button id="jsonBtn">Télécharger sauvegarde JSON</button></div>
+<label for="restore">Restaurer une sauvegarde JSON</label><input id="restore" type="file" accept=".json,application/json">
+<p class="muted">Les données sont enregistrées dans le stockage local de ce navigateur. Exporte régulièrement une sauvegarde et conserve-la ailleurs.</p>
+<button id="clearBtn">Effacer toutes les données</button>
+</section>
+<p id="message" role="status" aria-live="polite"></p>
+<p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
+</div>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),KEY='calendriers_pompiers_commune_v1';
+const labels={todo:'À faire',done:'Visité',absent:'Absent – à repasser',refused:'Refus'};
+let records=[],editing=null,lastGPS=null;
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const money=n=>Number(n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const say=t=>$('message').textContent=t;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(records));}catch(e){say("Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.");}}
+function render(){
+ const visited=records.filter(x=>x.status==='done').length;
+ $('total').textContent=records.length;$('done').textContent=visited;
+ $('progress').textContent=(records.length?Math.round(visited/records.length*100):0)+' %';
+ $('qtyTotal').textContent=records.reduce((a,x)=>a+Number(x.qty||0),0);
+ $('donTotal').textContent=money(records.reduce((a,x)=>a+Number(x.don||0),0));
+ $('absent').textContent=records.filter(x=>x.status==='absent').length;
+ const q=$('search').value.toLocaleLowerCase('fr'),f=$('filter').value;
+ const rows=records.filter(x=>(x.addr+' '+x.sector+' '+x.notes).toLocaleLowerCase('fr').includes(q)&&(f==='all'||x.status===f)).sort((a,b)=>(a.sector||'').localeCompare(b.sector||'','fr')||a.addr.localeCompare(b.addr,'fr'));
+ $('count').textContent=rows.length+' résultat(s)';$('empty').classList.toggle('hidden',rows.length>0);
+ $('list').innerHTML=rows.map(x=>`<article class="entry">
+ <div class="row" style="align-items:center"><strong>${esc(x.addr)}</strong><span class="pill">${esc(labels[x.status])}</span></div>
+ <p class="muted">${esc(x.sector||'Sans secteur')} · ${esc(x.date||'Date non renseignée')}</p>
+ <p class="muted">${Number(x.qty||0)} calendrier(s) · ${money(x.don)}</p>
+ ${x.notes?`<p class="muted">${esc(x.notes)}</p>`:''}
+ <div class="actions"><button data-action="edit" data-id="${esc(x.id)}">Modifier</button><button data-action="done" data-id="${esc(x.id)}">✓ Visité</button><button data-action="absent" data-id="${esc(x.id)}">Absent</button><button data-action="delete" data-id="${esc(x.id)}">Supprimer</button></div></article>`).join('');
+}
+function resetForm(){editing=null;lastGPS=null;$('form').reset();$('date').value=today();$('qty').value=0;$('don').value=0;$('formTitle').textContent='Ajouter une adresse';$('submitBtn').textContent="Ajouter l'adresse";$('cancelBtn').classList.add('hidden');$('coords').textContent='';}
+function download(content,type,name){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+$('date').value=today();
+$('gpsBtn').addEventListener('click',()=>{
+ if(!navigator.geolocation){$('gpsMessage').textContent='La géolocalisation n’est pas disponible dans ce navigateur.';return;}
+ $('gpsBtn').disabled=true;$('gpsMessage').textContent='Recherche de la position GPS…';
+ navigator.geolocation.getCurrentPosition(async p=>{
+  const {latitude:lat,longitude:lon,accuracy}=p.coords;lastGPS={lat,lon};
+  $('coords').textContent=`Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
+  $('gpsMessage').textContent='Position obtenue. Recherche de l’adresse postale…';
+  try{
+   const url=`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=fr`;
+   const response=await fetch(url);if(!response.ok)throw Error('Service indisponible');
+   const d=await response.json(),info=d.localityInfo?.informative||[];
+   const road=info.find(x=>/road|street/i.test(x.description||''))?.name;
+   const number=info.find(x=>/house number/i.test(x.description||''))?.name;
+   const street=[number,road].filter(Boolean).join(' ');
+   const address=[street||d.locality,d.postcode,d.city||d.locality,d.principalSubdivision].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ');
+   if(!address)throw Error('Adresse introuvable');
+   $('address').value=address;if(!$('sector').value)$('sector').value=d.locality||d.city||'';
+   $('gpsMessage').textContent=records.some(x=>x.addr.toLocaleLowerCase('fr')===address.toLocaleLowerCase('fr'))?'⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.':'Adresse trouvée : vérifie-la avant de l’enregistrer.';
+  }catch(e){$('gpsMessage').textContent='Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';}
+  $('gpsBtn').disabled=false;
+ },e=>{$('gpsMessage').textContent=e.code===1?'Autorisation refusée : active la localisation dans les réglages.':'Position GPS indisponible ou délai dépassé.';$('gpsBtn').disabled=false;},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+});
+$('form').addEventListener('submit',e=>{
+ e.preventDefault();const addr=$('address').value.trim();if(!addr)return;
+ const duplicate=records.find(x=>x.addr.toLocaleLowerCase('fr')===addr.toLocaleLowerCase('fr')&&x.id!==editing);
+ if(duplicate&&!confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?'))return;
+ const old=records.find(x=>x.id===editing);
+ const item={id:editing||'a'+Date.now()+Math.random().toString(36).slice(2),addr,sector:$('sector').value.trim(),date:$('date').value,status:$('status').value,qty:Math.max(0,Math.floor(Number($('qty').value)||0)),don:Math.max(0,Number($('don').value)||0),notes:$('notes').value.trim(),lat:lastGPS?.lat??old?.lat??null,lon:lastGPS?.lon??old?.lon??null};
+ if(editing)records=records.map(x=>x.id===editing?item:x);else records.push(item);
+ persist();resetForm();render();say('Adresse enregistrée.');
+});
+$('cancelBtn').addEventListener('click',resetForm);
+$('list').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-action]');if(!b)return;
+ const x=records.find(v=>v.id===b.dataset.id);if(!x)return;
+ if(b.dataset.action==='edit'){editing=x.id;$('address').value=x.addr;$('sector').value=x.sector;$('date').value=x.date;$('status').value=x.status;$('qty').value=x.qty;$('don').value=x.don;$('notes').value=x.notes;$('formTitle').textContent='Modifier une adresse';$('submitBtn').textContent='Enregistrer les modifications';$('cancelBtn').classList.remove('hidden');$('formTitle').scrollIntoView({behavior:'smooth'});}
+ else if(b.dataset.action==='done'||b.dataset.action==='absent'){x.status=b.dataset.action;if(x.status==='done'&&!x.date)x.date=today();persist();render();}
+ else if(b.dataset.action==='delete'&&confirm('Supprimer cette adresse ?')){records=records.filter(v=>v.id!==x.id);persist();render();}
+});
+$('search').addEventListener('input',render);$('filter').addEventListener('change',render);
+$('csvBtn').addEventListener('click',()=>{
+ const rows=[['Adresse','Secteur','Date','Statut','Calendriers','Don (€)','Observations','Latitude','Longitude'],...records.map(x=>[x.addr,x.sector,x.date,labels[x.status],x.qty,x.don,x.notes,x.lat??'',x.lon??''])];
+ const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ download('\ufeff'+csv,'text/csv;charset=utf-8','suivi_calendriers_pompiers.csv');
+});
+$('jsonBtn').addEventListener('click',()=>download(JSON.stringify(records,null,2),'application/json','sauvegarde_calendriers_pompiers.json'));
+$('restore').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{const a=JSON.parse(await file.text());if(!Array.isArray(a)||!a.every(x=>x&&typeof x.addr==='string'&&labels[x.status]))throw Error('Fichier incompatible');
+ if(confirm(`Remplacer les données actuelles par ${a.length} fiches ?`)){records=a;persist();resetForm();render();say('Sauvegarde restaurée.');}}
+ catch(err){say('Fichier JSON invalide ou incompatible.');}e.target.value='';
+});
+$('clearBtn').addEventListener('click',()=>{if(confirm('Supprimer toutes les adresses ?')&&confirm('Confirmer définitivement cette suppression ?')){records=[];persist();resetForm();render();say('Toutes les fiches ont été supprimées.');}});
+try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))records=saved;}catch(e){say('Les données locales n’ont pas pu être lues.');}
+render();
+})();
+</script>
+</body></html>
