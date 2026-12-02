@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -221,12 +222,16 @@ function displayRecords(records) {
   let donations = 0;
   let mapped = 0;
 
-  const selectedStatus = document.getElementById('statusFilter').value;
+  records.forEach(record => {
 
-records.forEach(record => {
+    const lat = Number(record.lat);
+    const lon = Number(record.lon);
 
-    if (selectedStatus !== 'all' && record.status !== selectedStatus) {
-      return;
+    quantity += Number(record.qty || 0);
+    donations += Number(record.don || 0);
+
+    if (record.status === 'done') {
+      visited++;
     }
 
     // Pas de coordonnées : pas de point sur la carte
