@@ -19,7 +19,7 @@ body {
 header {
   background: #166534;
   color: white;
-  padding: 18px;
+  padding: 16px;
   text-align: center;
 }
 
@@ -27,22 +27,65 @@ header h2 {
   margin: 0;
 }
 
-#info {
-  padding: 12px;
+.panel {
   background: white;
+  padding: 14px;
+  margin: 10px;
+  border-radius: 10px;
+}
+
+button {
+  background: #166534;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  padding: 12px;
+  font-size: 15px;
+  width: 100%;
+}
+
+input[type=file] {
+  width: 100%;
+  margin: 12px 0;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stat {
+  background: #f3f4f6;
+  padding: 12px;
+  border-radius: 8px;
   text-align: center;
-  font-weight: bold;
+}
+
+.stat strong {
+  display: block;
+  font-size: 22px;
+  color: #166534;
+  margin-top: 5px;
+}
+
+#message {
+  font-size: 13px;
+  color: #555;
+  line-height: 1.5;
 }
 
 #map {
-  height: 70vh;
+  height: 60vh;
+  min-height: 350px;
   width: 100%;
 }
 
 .legend {
   background: white;
-  padding: 15px;
+  padding: 14px;
   line-height: 2;
+  font-size: 14px;
 }
 
 .dot {
@@ -50,12 +93,14 @@ header h2 {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  margin-right: 8px;
+  margin-right: 7px;
 }
 
 .green { background: #16a34a; }
 .orange { background: #f59e0b; }
 .red { background: #dc2626; }
+.grey { background: #6b7280; }
+
 </style>
 </head>
 
@@ -66,29 +111,82 @@ header h2 {
   <p>Suivi des distributions</p>
 </header>
 
-<div id="info">
-  3 adresses de démonstration
+<div class="panel">
+  <strong>📂 Importer les données</strong>
+
+  <input
+    type="file"
+    id="fileInput"
+    accept=".json,application/json"
+  >
+
+  <button id="importBtn" type="button">
+    Importer ma sauvegarde
+  </button>
+
+  <p id="message">
+    Sélectionne le fichier JSON exporté depuis ton application principale.
+  </p>
+</div>
+
+<div class="panel">
+  <div class="stats">
+
+    <div class="stat">
+      Adresses importées
+      <strong id="total">0</strong>
+    </div>
+
+    <div class="stat">
+      Calendriers distribués
+      <strong id="quantity">0</strong>
+    </div>
+
+    <div class="stat">
+      Maisons visitées
+      <strong id="visited">0</strong>
+    </div>
+
+    <div class="stat">
+      Dons récoltés
+      <strong id="donations">0 €</strong>
+    </div>
+
+  </div>
 </div>
 
 <div id="map"></div>
+  
+<div class="panel">
+  <strong>🔎 Filtrer les adresses</strong>
+  <select id="statusFilter" style="width:100%;padding:12px;margin-top:10px;border-radius:7px;">
+    <option value="all">Toutes les adresses</option>
+    <option value="done">🟢 Maisons visitées</option>
+    <option value="todo">🟠 Maisons à faire</option>
+    <option value="absent">🔴 Personnes absentes</option>
+    <option value="refused">⚫ Refus</option>
+  </select>
+</div>
 
+<div id="map"></div>
 <div class="legend">
   <strong>Légende :</strong><br>
-  <span class="dot green"></span> Calendrier distribué<br>
-  <span class="dot orange"></span> À effectuer<br>
-  <span class="dot red"></span> Absent
+  <span class="dot green"></span> Visité<br>
+  <span class="dot orange"></span> À faire<br>
+  <span class="dot red"></span> Absent<br>
+  <span class="dot grey"></span> Refus
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
 
-// Position centrale de démonstration
+// Initialisation de la carte
 const map = L.map('map').setView(
-  [48.6876372, -3.1784374], 17
+  [48.6876372, -3.1784374], 16
 );
 
-// Fond de carte OpenStreetMap
+// Fond OpenStreetMap
 L.tileLayer(
   'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   {
@@ -96,58 +194,182 @@ L.tileLayer(
   }
 ).addTo(map);
 
-// Adresses fictives de démonstration
-const adresses = [
-  {
-    lat: 48.6876372,
-    lon: -3.1784374,
-    adresse: 'Adresse de démonstration 1',
-    statut: 'Distribué',
-    couleur: '#16a34a',
-    quantite: 2
-  },
-  {
-    lat: 48.6878500,
-    lon: -3.1782000,
-    adresse: 'Adresse de démonstration 2',
-    statut: 'À effectuer',
-    couleur: '#f59e0b',
-    quantite: 0
-  },
-  {
-    lat: 48.6874000,
-    lon: -3.1786000,
-    adresse: 'Adresse de démonstration 3',
-    statut: 'Absent',
-    couleur: '#dc2626',
-    quantite: 0
-  }
-];
+// Couleurs selon le statut
+const colors = {
+  done: '#16a34a',
+  todo: '#f59e0b',
+  absent: '#dc2626',
+  refused: '#6b7280'
+};
 
-// Création des marqueurs
-adresses.forEach(a => {
+const statusLabels = {
+  done: 'Visité',
+  todo: 'À faire',
+  absent: 'Absent',
+  refused: 'Refus'
+};
 
-  const marker = L.circleMarker(
-    [a.lat, a.lon],
-    {
-      radius: 10,
-      color: a.couleur,
-      fillColor: a.couleur,
-      fillOpacity: 0.85
+let markers = L.featureGroup().addTo(map);
+
+// Nettoyage et affichage des données
+function displayRecords(records) {
+
+  markers.clearLayers();
+
+  let quantity = 0;
+  let visited = 0;
+  let donations = 0;
+  let mapped = 0;
+
+  records.forEach(record => {
+
+    const lat = Number(record.lat);
+    const lon = Number(record.lon);
+
+    quantity += Number(record.qty || 0);
+    donations += Number(record.don || 0);
+
+    if (record.status === 'done') {
+      visited++;
     }
-  );
 
-  marker.addTo(map);
+    // Pas de coordonnées : pas de point sur la carte
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lon) > 180 ||
+      (lat === 0 && lon === 0)
+    ) {
+      return;
+    }
 
-  marker.bindPopup(`
-    <strong>${a.adresse}</strong><br>
-    Statut : ${a.statut}<br>
-    Calendriers distribués : ${a.quantite}
-  `);
+    mapped++;
+
+    const color = colors[record.status] || '#6b7280';
+
+    const marker = L.circleMarker(
+      [lat, lon],
+      {
+        radius: 9,
+        color: color,
+        fillColor: color,
+        fillOpacity: 0.9,
+        weight: 2
+      }
+    );
+
+    // Popup sécurisée
+    const popup = document.createElement('div');
+
+    const title = document.createElement('strong');
+    title.textContent = record.addr || 'Adresse inconnue';
+    popup.appendChild(title);
+
+    const details = document.createElement('p');
+    details.textContent =
+      'Statut : ' +
+      (statusLabels[record.status] || 'Non renseigné') +
+      '\nCalendriers distribués : ' +
+      Number(record.qty || 0) +
+      '\nDon : ' +
+      Number(record.don || 0).toFixed(2) +
+      ' €';
+
+    details.style.whiteSpace = 'pre-line';
+    popup.appendChild(details);
+
+    if (record.sector) {
+      const sector = document.createElement('p');
+      sector.textContent = 'Secteur : ' + record.sector;
+      popup.appendChild(sector);
+    }
+
+    marker.bindPopup(popup);
+    markers.addLayer(marker);
+
+  });
+
+  document.getElementById('total').textContent =
+    records.length;
+
+  document.getElementById('quantity').textContent =
+    quantity;
+
+  document.getElementById('visited').textContent =
+    visited;
+
+  document.getElementById('donations').textContent =
+    donations.toFixed(2) + ' €';
+
+  if (mapped > 0) {
+    map.fitBounds(markers.getBounds(), {
+      padding: [25, 25],
+      maxZoom: 18
+    });
+  }
+
+  document.getElementById('message').textContent =
+    mapped + ' adresse(s) positionnée(s) sur ' +
+    records.length + ' adresse(s) importée(s).' +
+    (mapped < records.length
+      ? ' Certaines adresses ne possèdent pas de coordonnées GPS.'
+      : ' Toutes les adresses disposent de coordonnées GPS.');
+
+}
+
+// Import du fichier JSON
+document.getElementById('importBtn')
+.addEventListener('click', () => {
+
+  const file = document.getElementById('fileInput').files[0];
+
+  if (!file) {
+    alert('Sélectionne d’abord un fichier JSON.');
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = function(event) {
+
+    try {
+
+      const data = JSON.parse(event.target.result);
+
+      // Accepte plusieurs formats de sauvegarde
+      let records;
+
+      if (Array.isArray(data)) {
+        records = data;
+      } else {
+        records =
+          data.records ||
+          data.data ||
+          data.adresses ||
+          data.addresses ||
+          data.calendriers_pompiers_commune_v1;
+      }
+
+      if (!Array.isArray(records)) {
+        throw new Error('Format de sauvegarde non reconnu.');
+      }
+
+      displayRecords(records);
+
+    } catch(error) {
+
+      document.getElementById('message').textContent =
+        'Erreur : ' + error.message;
+
+    }
+
+  };
+
+  reader.readAsText(file);
 
 });
 
 </script>
-
 </body>
 </html>
