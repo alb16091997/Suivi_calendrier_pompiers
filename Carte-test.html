@@ -210,10 +210,11 @@ const statusLabels = {
 };
 
 let markers = L.featureGroup().addTo(map);
-
+let importedRecords = [];
 // Nettoyage et affichage des données
 function displayRecords(records) {
 
+  importedRecords = records;
   markers.clearLayers();
 
   let quantity = 0;
@@ -221,16 +222,12 @@ function displayRecords(records) {
   let donations = 0;
   let mapped = 0;
 
-  records.forEach(record => {
+  const selectedStatus = document.getElementById('statusFilter').value;
 
-    const lat = Number(record.lat);
-    const lon = Number(record.lon);
+records.forEach(record => {
 
-    quantity += Number(record.qty || 0);
-    donations += Number(record.don || 0);
-
-    if (record.status === 'done') {
-      visited++;
+    if (selectedStatus !== 'all' && record.status !== selectedStatus) {
+      return;
     }
 
     // Pas de coordonnées : pas de point sur la carte
@@ -366,6 +363,9 @@ document.getElementById('importBtn')
 
   };
 
+  document.getElementById('statusFilter').addEventListener('change', () => {
+  displayRecords(importedRecords);
+});
   reader.readAsText(file);
 
 });
