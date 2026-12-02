@@ -106,19 +106,31 @@ $('gpsBtn').addEventListener('click',()=>{
   const {latitude:lat,longitude:lon,accuracy}=p.coords;lastGPS={lat,lon};
   $('coords').textContent=`Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
   $('gpsMessage').textContent='Position obtenue. Recherche de l’adresse postale…';
-  try{
-   const url=`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=fr`;
-   const response=await fetch(url);if(!response.ok)throw Error('Service indisponible');
-   const d=await response.json(),info=d.localityInfo?.informative||[];
-   const road=info.find(x=>/road|street/i.test(x.description||''))?.name;
-   const number=info.find(x=>/house number/i.test(x.description||''))?.name;
+    try{
+   const url=`https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=jsonv2&addressdetails=1&accept-language=fr&zoom=18`;
+   const response=await fetch(url);
+   if(!response.ok)throw Error('Service indisponible');
+
+   const d=await response.json();
+   const a=d.address||{};
+
+   const number=a.house_number||'';
+   const road=a.road||a.residential||a.pedestrian||a.footway||'';
    const street=[number,road].filter(Boolean).join(' ');
-   const address=[street||d.locality,d.postcode,d.city||d.locality,d.principalSubdivision].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ');
+
+   const city=a.city||a.town||a.village||a.municipality||a.hamlet||'';
+   const address=[street,a.postcode,city,a.state].filter((v,i,arr)=>v&&arr.indexOf(v)===i).join(', ');
+
    if(!address)throw Error('Adresse introuvable');
-   $('address').value=address;if(!$('sector').value)$('sector').value=d.locality||d.city||'';
+
+   $('address').value=address;
+   if(!$('sector').value)$('sector').value=city;
+
    $('gpsMessage').textContent=records.some(x=>x.addr.toLocaleLowerCase('fr')===address.toLocaleLowerCase('fr'))?'⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.':'Adresse trouvée : vérifie-la avant de l’enregistrer.';
-  }catch(e){$('gpsMessage').textContent='Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';}
-  $('gpsBtn').disabled=false;
+
+  }catch(e){
+   $('gpsMessage').textContent='Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
+  }  $('gpsBtn').disabled=false;
  },e=>{$('gpsMessage').textContent=e.code===1?'Autorisation refusée : active la localisation dans les réglages.':'Position GPS indisponible ou délai dépassé.';$('gpsBtn').disabled=false;},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
 });
 $('form').addEventListener('submit',e=>{
