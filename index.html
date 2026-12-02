@@ -32,6 +32,15 @@ button:disabled{opacity:.55;cursor:wait}
 <h2>Tableau de bord</h2>
 <div class="grid">
  <div class="stat">
+  Objectif de calendriers
+  <input id="targetQty" type="number" min="0" step="1"
+         value="0" placeholder="Nombre total à distribuer">
+  <p class="muted" id="targetProgress">0 / 0 calendrier distribué</p>
+  <div class="progress-bar">
+    <div id="targetBar" style="width:0%"></div>
+  </div>
+</div>
+ <div class="stat">
   <label for="targetQty">Objectif de calendriers à distribuer</label>
 
   <input
