@@ -1,0 +1,153 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carte des calendriers</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f4f6;
+}
+
+header {
+  background: #166534;
+  color: white;
+  padding: 18px;
+  text-align: center;
+}
+
+header h2 {
+  margin: 0;
+}
+
+#info {
+  padding: 12px;
+  background: white;
+  text-align: center;
+  font-weight: bold;
+}
+
+#map {
+  height: 70vh;
+  width: 100%;
+}
+
+.legend {
+  background: white;
+  padding: 15px;
+  line-height: 2;
+}
+
+.dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+
+.green { background: #16a34a; }
+.orange { background: #f59e0b; }
+.red { background: #dc2626; }
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>🚒 Carte des calendriers</h2>
+  <p>Suivi des distributions</p>
+</header>
+
+<div id="info">
+  3 adresses de démonstration
+</div>
+
+<div id="map"></div>
+
+<div class="legend">
+  <strong>Légende :</strong><br>
+  <span class="dot green"></span> Calendrier distribué<br>
+  <span class="dot orange"></span> À effectuer<br>
+  <span class="dot red"></span> Absent
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// Position centrale de démonstration
+const map = L.map('map').setView(
+  [48.6876372, -3.1784374], 17
+);
+
+// Fond de carte OpenStreetMap
+L.tileLayer(
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {
+    attribution: '&copy; OpenStreetMap'
+  }
+).addTo(map);
+
+// Adresses fictives de démonstration
+const adresses = [
+  {
+    lat: 48.6876372,
+    lon: -3.1784374,
+    adresse: 'Adresse de démonstration 1',
+    statut: 'Distribué',
+    couleur: '#16a34a',
+    quantite: 2
+  },
+  {
+    lat: 48.6878500,
+    lon: -3.1782000,
+    adresse: 'Adresse de démonstration 2',
+    statut: 'À effectuer',
+    couleur: '#f59e0b',
+    quantite: 0
+  },
+  {
+    lat: 48.6874000,
+    lon: -3.1786000,
+    adresse: 'Adresse de démonstration 3',
+    statut: 'Absent',
+    couleur: '#dc2626',
+    quantite: 0
+  }
+];
+
+// Création des marqueurs
+adresses.forEach(a => {
+
+  const marker = L.circleMarker(
+    [a.lat, a.lon],
+    {
+      radius: 10,
+      color: a.couleur,
+      fillColor: a.couleur,
+      fillOpacity: 0.85
+    }
+  );
+
+  marker.addTo(map);
+
+  marker.bindPopup(`
+    <strong>${a.adresse}</strong><br>
+    Statut : ${a.statut}<br>
+    Calendriers distribués : ${a.quantite}
+  `);
+
+});
+
+</script>
+
+</body>
+</html>
