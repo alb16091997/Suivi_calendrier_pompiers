@@ -31,6 +31,43 @@ button:disabled{opacity:.55;cursor:wait}
 <section class="panel">
 <h2>Tableau de bord</h2>
 <div class="grid">
+ <div class="stat">
+  <label for="targetQty">Objectif de calendriers à distribuer</label>
+
+  <input
+    id="targetQty"
+    type="number"
+    min="0"
+    step="1"
+    value="0"
+    placeholder="Ex. 500"
+    style="width:100%; box-sizing:border-box; margin-top:8px;"
+  >
+
+  <p id="targetProgress" class="muted">
+    0 / 0 calendriers distribués (0 %)
+  </p>
+
+  <div style="
+    width:100%;
+    height:12px;
+    background:#e5e7eb;
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:8px;
+  ">
+    <div
+      id="targetBar"
+      style="
+        width:0%;
+        height:100%;
+        background:#16a34a;
+        border-radius:10px;
+        transition:width 0.3s;
+      "
+    ></div>
+  </div>
+</div>
 <div class="stat">Adresses enregistrées<b id="total">0</b></div>
 <div class="stat">Maisons visitées<b id="done">0</b></div>
 <div class="stat">Progression<b id="progress">0 %</b></div>
@@ -84,6 +121,13 @@ function render(){
  $('total').textContent=records.length;$('done').textContent=visited;
  $('progress').textContent=(records.length?Math.round(visited/records.length*100):0)+' %';
  $('qtyTotal').textContent=records.reduce((a,x)=>a+Number(x.qty||0),0);
+ const target=Number(localStorage.getItem('calendriers_objectif')||0);
+const distributed=records.reduce((a,x)=>a+Number(x.qty||0),0);
+const percent=target>0?Math.min(100,Math.round(distributed/target*100)):0;
+
+$('targetQty').value=target||'';
+$('targetProgress').textContent=distributed+' / '+target+' calendriers distribués ('+percent+' %)';
+$('targetBar').style.width=percent+'%';
  $('donTotal').textContent=money(records.reduce((a,x)=>a+Number(x.don||0),0));
  $('absent').textContent=records.filter(x=>x.status==='absent').length;
  const q=$('search').value.toLocaleLowerCase('fr'),f=$('filter').value;
@@ -96,6 +140,11 @@ function render(){
  ${x.notes?`<p class="muted">${esc(x.notes)}</p>`:''}
  <div class="actions"><button data-action="edit" data-id="${esc(x.id)}">Modifier</button><button data-action="done" data-id="${esc(x.id)}">✓ Visité</button><button data-action="absent" data-id="${esc(x.id)}">Absent</button><button data-action="delete" data-id="${esc(x.id)}">Supprimer</button></div></article>`).join('');
 }
+ $('targetQty').addEventListener('change',()=>{
+  const value=Math.max(0,Number($('targetQty').value)||0);
+  localStorage.setItem('calendriers_objectif',value);
+  render();
+});
 function resetForm(){editing=null;lastGPS=null;$('form').reset();$('date').value=today();$('qty').value=0;$('don').value=0;$('formTitle').textContent='Ajouter une adresse';$('submitBtn').textContent="Ajouter l'adresse";$('cancelBtn').classList.add('hidden');$('coords').textContent='';}
 function download(content,type,name){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $('date').value=today();
