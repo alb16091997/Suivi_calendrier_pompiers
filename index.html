@@ -473,30 +473,7 @@ $('targetQty').addEventListener('change', () => {
   localStorage.setItem('calendriers_objectif', value);
 
   render();
-});
-
-// Afficher ou masquer le répertoire des adresses
-$('listToggle').addEventListener('click', () => {
-  const content = $('addressListContent');
-  const opening = content.classList.contains('hidden');
-
-  content.classList.toggle('hidden', !opening);
-
-  $('listToggle').textContent = opening
-    ? 'Masquer les adresses'
-    : 'Afficher les adresses';
-
-  $('listToggle').setAttribute(
-    'aria-expanded',
-    String(opening)
-  );
-
-  if (opening) {
-    $('search').focus({ preventScroll: true });
-  }
-});
-  
-  render();
+})();
 });
 function resetForm(){editing=null;lastGPS=null;$('form').reset();$('date').value=today();$('qty').value=0;$('don').value=0;$('formTitle').textContent='Ajouter une adresse';$('submitBtn').textContent="Ajouter l'adresse";$('cancelBtn').classList.add('hidden');$('coords').textContent='';}
 function download(content,type,name){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
@@ -589,6 +566,5 @@ $('restore').addEventListener('change',async e=>{
 $('clearBtn').addEventListener('click',()=>{if(confirm('Supprimer toutes les adresses ?')&&confirm('Confirmer définitivement cette suppression ?')){records=[];persist();resetForm();render();say('Toutes les fiches ont été supprimées.');}});
 try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))records=saved;}catch(e){say('Les données locales n’ont pas pu être lues.');}
 render();
-})();
 </script>
 </body></html>
