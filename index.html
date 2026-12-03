@@ -17,6 +17,7 @@
     .app { max-width: 900px; margin: auto; width: 100%; min-width: 0; }
     h1 { font-size: 1.5rem; margin: .2rem 0; }
     h2 { margin-top: 0; }
+    h3 { font-size: 1rem; margin: 14px 0 8px; }
     .sub, .muted { color: #626b75; font-size: .9rem; }
     .panel {
       background: white;
@@ -31,7 +32,23 @@
       gap: 10px;
     }
     .stat { background: #f2f3f5; border-radius: 10px; padding: 12px; }
+    .stat.global { background: #fef2f2; border: 1px solid #fecaca; }
     .stat b { display: block; font-size: 1.5rem; margin-top: 4px; }
+    .breakdown {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .breakdown-chip {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: .84rem;
+    }
     label { display: block; font-size: .85rem; font-weight: 600; margin: 9px 0 5px; }
     input, select, textarea {
       width: 100%;
@@ -51,8 +68,11 @@
     }
     button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
     button:disabled { opacity: .55; cursor: wait; }
-    .row { display: flex; gap: 9px; flex-wrap: wrap; }
+    .row { display: flex; gap: 9px; flex-wrap: wrap; align-items: stretch; }
     .row > * { flex: 1; }
+    .pin-wrap { display: flex; gap: 8px; align-items: center; }
+    .pin-wrap input { flex: 1; }
+    .pin-toggle { flex: 0 0 auto; white-space: nowrap; }
     .entry { border-top: 1px solid #e4e6e8; padding: 13px 0; }
     .entry:first-child { border: 0; }
     .pill {
@@ -65,8 +85,32 @@
     }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
-    #message { min-height: 1.4em; color: #8b2525; font-weight: 500; }
+    #message, #authMessage {
+      min-height: 1.5em;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    #authMessage:empty { display: none; }
+    .msg-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .msg-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
     .hidden { display: none !important; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-top: 10px;
+    }
+    .user-badge { font-size: .9rem; }
+    .user-badge strong { color: #b91c1c; }
 
     .tabs { display: flex; gap: 8px; margin: 14px 0; }
     .tabs button { flex: 1; }
@@ -116,101 +160,221 @@
     <header>
       <div style="font-size:2rem">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-      <div class="sub">Gestion individuelle des adresses de distribution</div>
+      <div class="sub">Mode test local par identifiant pompier + compteur global sur l'appareil</div>
     </header>
 
-    <nav class="tabs">
-      <button id="homeTab" class="active" type="button">📋 Gestion</button>
-      <button id="mapTab" type="button">🗺️ Carte</button>
-    </nav>
-
-    <!-- VUE GESTION -->
-    <div id="homeView">
+    <!-- ÉCRAN DE CONNEXION LOCAL -->
+    <div id="authView">
       <section class="panel">
-        <h2>Tableau de bord</h2>
-        <div class="grid">
-          <div class="stat">
-            <label for="targetQty" style="margin-top:0">Objectif calendriers</label>
-            <input id="targetQty" type="number" min="0" step="1" placeholder="Ex. 500">
-            <p id="targetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
-            <div style="width:100%;height:10px;background:#e5e7eb;border-radius:10px;overflow:hidden">
-              <div id="targetBar" style="width:0%;height:100%;background:#16a34a;border-radius:10px;transition:width 0.3s"></div>
-            </div>
+        <h2>Connexion pompier (mode local)</h2>
+        <p class="muted">
+          Comptes de test : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong>.
+        </p>
+
+        <form id="loginForm" novalidate>
+          <label for="loginId">Identifiant pompier *</label>
+          <input id="loginId" autocomplete="username" placeholder="Ex. pompier1">
+
+          <label for="loginPin">Code PIN *</label>
+          <div class="pin-wrap">
+            <input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Ex. 1234">
+            <button class="pin-toggle" id="toggleLoginPin" type="button">Afficher</button>
           </div>
 
-          <div class="stat">Adresses enregistrées<b id="total">0</b></div>
-          <div class="stat">Maisons visitées<b id="done">0</b></div>
-          <div class="stat">Progression<b id="progress">0 %</b></div>
-          <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
-          <div class="stat">Dons récoltés<b id="donTotal">0,00 €</b></div>
-          <div class="stat">Absents / à repasser<b id="absent">0</b></div>
-        </div>
+          <div class="row" style="margin-top:14px">
+            <button class="primary" id="loginSubmitBtn" type="submit">Se connecter</button>
+          </div>
+        </form>
+
+        <div id="authMessage" role="status" aria-live="polite"></div>
       </section>
 
       <section class="panel">
-        <h2 id="formTitle">Ajouter une adresse</h2>
-        <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
-        <p class="muted" id="gpsMessage">Autorise la géolocalisation lorsque ton navigateur le demande. Vérifie toujours l'adresse trouvée.</p>
-        <p class="muted" id="coords"></p>
+        <h2>Créer un profil local de test</h2>
+        <p class="muted">Permet de simuler un autre pompier sur cet appareil.</p>
 
-        <form id="form">
-          <label for="address">Adresse complète *</label>
-          <input id="address" required placeholder="Ex. 12 rue des Écoles, 22260 Plouëc-du-Trieux">
-
+        <form id="registerForm" novalidate>
           <div class="row">
             <div>
-              <label for="sector">Quartier / village</label>
-              <input id="sector" placeholder="Centre-bourg">
+              <label for="newId">Nouvel identifiant *</label>
+              <input id="newId" placeholder="Ex. martin">
             </div>
             <div>
-              <label for="date">Date du passage</label>
-              <input id="date" type="date">
+              <label for="newName">Nom affiché *</label>
+              <input id="newName" placeholder="Ex. L. Martin">
             </div>
           </div>
 
-          <div class="row">
-            <div>
-              <label for="status">État du passage</label>
-              <select id="status">
-                <option value="todo">À faire</option>
-                <option value="done">Visité</option>
-                <option value="absent">Absent – à repasser</option>
-                <option value="refused">Refus</option>
-              </select>
-            </div>
-            <div>
-              <label for="qty">Calendriers distribués</label>
-              <input id="qty" type="number" min="0" step="1" value="0">
-            </div>
-          </div>
+          <label for="newPin">Code PIN (4 chiffres min.) *</label>
+          <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
 
-          <label for="don">Don récolté (€)</label>
-          <input id="don" type="number" min="0" step="0.01" value="0">
-
-          <label for="notes">Observations</label>
-          <textarea id="notes" rows="2" placeholder="À repasser le soir, portail fermé…"></textarea>
-
-          <div class="row" style="margin-top:12px">
-            <button class="primary" id="submitBtn" type="submit">Ajouter l'adresse</button>
-            <button id="cancelBtn" class="hidden" type="button">Annuler la modification</button>
+          <div class="row" style="margin-top:14px">
+            <button type="submit">Créer et connecter ce profil</button>
           </div>
         </form>
       </section>
+    </div>
 
-      <section class="panel" id="addressPanel">
-        <div class="list-heading">
-          <h2>Répertoire des adresses</h2>
-          <button id="listToggle" class="primary" type="button" aria-expanded="false" aria-controls="addressListContent">
-            Afficher les adresses
-          </button>
+    <!-- APPLICATION PRINCIPALE (APRÈS CONNEXION) -->
+    <div id="mainApp" class="hidden">
+      <div class="topbar">
+        <div class="user-badge">
+          Connecté : <strong id="currentUserLabel">—</strong>
         </div>
+        <button id="logoutBtn" type="button">Déconnexion</button>
+      </div>
 
-        <div id="addressListContent" class="hidden">
-          <label for="search">Rechercher</label>
-          <input id="search" placeholder="Adresse, quartier, observation…">
+      <nav class="tabs">
+        <button id="homeTab" class="active" type="button">📋 Gestion</button>
+        <button id="mapTab" type="button">🗺️ Carte</button>
+      </nav>
 
-          <label for="filter">Filtrer par état</label>
-          <select id="filter">
+      <!-- VUE GESTION -->
+      <div id="homeView">
+        <section class="panel">
+          <h2>Tableau de bord</h2>
+
+          <h3>Session en cours (<span id="sessionUserName">pompier</span>)</h3>
+          <div class="grid">
+            <div class="stat">
+              <label for="targetQty" style="margin-top:0">Objectif perso</label>
+              <input id="targetQty" type="number" min="0" step="1" placeholder="Ex. 250">
+              <p id="targetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
+              <div style="width:100%;height:10px;background:#e5e7eb;border-radius:10px;overflow:hidden">
+                <div id="targetBar" style="width:0%;height:100%;background:#16a34a;border-radius:10px;transition:width 0.3s"></div>
+              </div>
+            </div>
+
+            <div class="stat">Adresses enregistrées<b id="total">0</b></div>
+            <div class="stat">Maisons visitées<b id="done">0</b></div>
+            <div class="stat">Progression<b id="progress">0 %</b></div>
+            <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
+            <div class="stat">Dons récoltés<b id="donTotal">0,00 €</b></div>
+            <div class="stat">Absents / à repasser<b id="absent">0</b></div>
+          </div>
+
+          <h3>Compteur global (tous profils locaux sur cet appareil)</h3>
+          <div class="grid">
+            <div class="stat global">
+              <label for="globalTargetQty" style="margin-top:0">Objectif global</label>
+              <input id="globalTargetQty" type="number" min="0" step="1" placeholder="Ex. 1000">
+              <p id="globalTargetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
+              <div style="width:100%;height:10px;background:#fee2e2;border-radius:10px;overflow:hidden">
+                <div id="globalTargetBar" style="width:0%;height:100%;background:#b91c1c;border-radius:10px;transition:width 0.3s"></div>
+              </div>
+            </div>
+
+            <div class="stat global">Total calendriers distribués<b id="globalQtyTotal">0</b></div>
+            <div class="stat global">Total dons récoltés<b id="globalDonTotal">0,00 €</b></div>
+            <div class="stat global">Total adresses enregistrées<b id="globalTotal">0</b></div>
+            <div class="stat global">Total maisons visitées<b id="globalDone">0</b></div>
+            <div class="stat global">Total absents / à repasser<b id="globalAbsent">0</b></div>
+          </div>
+
+          <div id="globalBreakdown" class="breakdown"></div>
+        </section>
+
+        <section class="panel">
+          <h2 id="formTitle">Ajouter une adresse</h2>
+          <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
+          <p class="muted" id="gpsMessage">Autorise la géolocalisation lorsque ton navigateur le demande. Vérifie toujours l'adresse trouvée.</p>
+          <p class="muted" id="coords"></p>
+
+          <form id="form">
+            <label for="address">Adresse complète *</label>
+            <input id="address" required placeholder="Ex. 12 rue des Écoles, 22260 Plouëc-du-Trieux">
+
+            <div class="row">
+              <div>
+                <label for="sector">Quartier / village</label>
+                <input id="sector" placeholder="Centre-bourg">
+              </div>
+              <div>
+                <label for="date">Date du passage</label>
+                <input id="date" type="date">
+              </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label for="status">État du passage</label>
+                <select id="status">
+                  <option value="todo">À faire</option>
+                  <option value="done">Visité</option>
+                  <option value="absent">Absent – à repasser</option>
+                  <option value="refused">Refus</option>
+                </select>
+              </div>
+              <div>
+                <label for="qty">Calendriers distribués</label>
+                <input id="qty" type="number" min="0" step="1" value="0">
+              </div>
+            </div>
+
+            <label for="don">Don récolté (€)</label>
+            <input id="don" type="number" min="0" step="0.01" value="0">
+
+            <label for="notes">Observations</label>
+            <textarea id="notes" rows="2" placeholder="À repasser le soir, portail fermé…"></textarea>
+
+            <div class="row" style="margin-top:12px">
+              <button class="primary" id="submitBtn" type="submit">Ajouter l'adresse</button>
+              <button id="cancelBtn" class="hidden" type="button">Annuler la modification</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel" id="addressPanel">
+          <div class="list-heading">
+            <h2>Répertoire des adresses</h2>
+            <button id="listToggle" class="primary" type="button" aria-expanded="false" aria-controls="addressListContent">
+              Afficher les adresses
+            </button>
+          </div>
+
+          <div id="addressListContent" class="hidden">
+            <label for="search">Rechercher</label>
+            <input id="search" placeholder="Adresse, quartier, observation…">
+
+            <label for="filter">Filtrer par état</label>
+            <select id="filter">
+              <option value="all">Tous les états</option>
+              <option value="todo">À faire</option>
+              <option value="done">Visités</option>
+              <option value="absent">Absents</option>
+              <option value="refused">Refus</option>
+            </select>
+
+            <p class="muted" id="count"></p>
+            <div id="list"></div>
+            <p class="muted hidden" id="empty">Aucune adresse enregistrée.</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Exporter et sauvegarder</h2>
+          <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
+          <div class="row">
+            <button class="primary" id="csvBtn" type="button">Exporter en CSV</button>
+            <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
+          </div>
+          <label for="restore">Restaurer une sauvegarde JSON</label>
+          <input id="restore" type="file" accept=".json,application/json">
+          <p class="muted">En mode local, les données sont stockées par profil dans ce navigateur. Pensez à exporter un JSON avant de passer à la synchronisation en ligne.</p>
+          <button id="clearBtn" type="button">Effacer les données de ce pompier</button>
+        </section>
+
+        <p id="message" role="status" aria-live="polite"></p>
+        <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
+      </div>
+
+      <!-- VUE CARTE -->
+      <div id="mapView" class="hidden">
+        <section class="panel">
+          <h2>Carte des distributions</h2>
+
+          <label for="mapFilter">Filtrer par état</label>
+          <select id="mapFilter">
             <option value="all">Tous les états</option>
             <option value="todo">À faire</option>
             <option value="done">Visités</option>
@@ -218,53 +382,17 @@
             <option value="refused">Refus</option>
           </select>
 
-          <p class="muted" id="count"></p>
-          <div id="list"></div>
-          <p class="muted hidden" id="empty">Aucune adresse enregistrée.</p>
-        </div>
-      </section>
+          <p id="mapStats" class="muted"></p>
+          <div id="map"></div>
 
-      <section class="panel">
-        <h2>Exporter et sauvegarder</h2>
-        <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
-        <div class="row">
-          <button class="primary" id="csvBtn" type="button">Exporter en CSV</button>
-          <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
-        </div>
-        <label for="restore">Restaurer une sauvegarde JSON</label>
-        <input id="restore" type="file" accept=".json,application/json">
-        <p class="muted">Les données sont enregistrées dans le stockage local de ce navigateur. Exporte régulièrement une sauvegarde et conserve-la ailleurs.</p>
-        <button id="clearBtn" type="button">Effacer toutes les données</button>
-      </section>
-
-      <p id="message" role="status" aria-live="polite"></p>
-      <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
-    </div>
-
-    <!-- VUE CARTE (Désormais bien imbriquée dans .app et contenant la section) -->
-    <div id="mapView" class="hidden">
-      <section class="panel">
-        <h2>Carte des distributions</h2>
-
-        <label for="mapFilter">Filtrer par état</label>
-        <select id="mapFilter">
-          <option value="all">Tous les états</option>
-          <option value="todo">À faire</option>
-          <option value="done">Visités</option>
-          <option value="absent">Absents</option>
-          <option value="refused">Refus</option>
-        </select>
-
-        <p id="mapStats" class="muted"></p>
-        <div id="map"></div>
-
-        <div class="map-legend">
-          <span>🟢 Visité</span>
-          <span>🟠 À faire</span>
-          <span>🔴 Absent</span>
-          <span>⚫ Refus</span>
-        </div>
-      </section>
+          <div class="map-legend">
+            <span>🟢 Visité</span>
+            <span>🟠 À faire</span>
+            <span>🔴 Absent</span>
+            <span>⚫ Refus</span>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -274,7 +402,18 @@
       'use strict';
 
       const $ = id => document.getElementById(id);
-      const KEY = 'calendriers_pompiers_commune_v1';
+
+      const LEGACY_KEY = 'calendriers_pompiers_commune_v1';
+      const LEGACY_TARGET_KEY = 'calendriers_objectif';
+      const USERS_KEY = 'calendriers_pompiers_users_v1';
+      const SESSION_KEY = 'calendriers_pompiers_session_v1';
+      const GLOBAL_TARGET_KEY = 'calendriers_pompiers_global_target_v1';
+
+      const DEFAULT_USERS = [
+        { id: 'pompier1', name: 'Pompier 1 (Test)', pin: '1234' },
+        { id: 'pompier2', name: 'Pompier 2 (Test)', pin: '5678' }
+      ];
+
       const labels = {
         todo: 'À faire',
         done: 'Visité',
@@ -288,16 +427,27 @@
         refused: '#6b7280'
       };
 
+      let users = [];
+      let currentUser = null;
       let records = [];
       let editing = null;
       let lastGPS = null;
 
-      // Initialisation de la carte Leaflet
-      const map = L.map('map').setView([48.6876372, -3.1784374], 15);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap'
-      }).addTo(map);
-      const mapMarkers = L.featureGroup().addTo(map);
+      let map = null;
+      let mapMarkers = null;
+
+      function initMapIfNeeded() {
+        if (map || typeof L === 'undefined') return;
+        try {
+          map = L.map('map').setView([48.6876372, -3.1784374], 15);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap'
+          }).addTo(map);
+          mapMarkers = L.featureGroup().addTo(map);
+        } catch (e) {
+          console.warn('Carte non initialisée :', e);
+        }
+      }
 
       const today = () => {
         const d = new Date();
@@ -319,15 +469,165 @@
 
       const say = t => { $('message').textContent = t; };
 
-      function persist() {
+      function sayAuth(text, type = 'error') {
+        const el = $('authMessage');
+        el.textContent = text || '';
+        el.className = text ? (type === 'ok' ? 'msg-ok' : 'msg-error') : '';
+      }
+
+      const recordsKeyForUser = userId => `calendriers_pompiers_records_${userId}`;
+      const targetKeyForUser = userId => `calendriers_pompiers_target_${userId}`;
+
+      function loadUsers() {
         try {
-          localStorage.setItem(KEY, JSON.stringify(records));
+          const parsed = JSON.parse(localStorage.getItem(USERS_KEY) || 'null');
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            users = parsed;
+            return;
+          }
         } catch (e) {
-          say("Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.");
+          console.warn('Lecture profils impossible :', e);
+        }
+        users = [...DEFAULT_USERS];
+        try {
+          localStorage.setItem(USERS_KEY, JSON.stringify(users));
+        } catch (e) {
+          console.warn('Écriture profils impossible :', e);
         }
       }
 
-      // Géocodage direct (texte -> coordonnées) si l'adresse est saisie manuellement
+      function saveUsers() {
+        try {
+          localStorage.setItem(USERS_KEY, JSON.stringify(users));
+        } catch (e) {
+          sayAuth('Impossible d’enregistrer le profil dans le stockage local.', 'error');
+        }
+      }
+
+      function migrateLegacyDataIfNeeded(user) {
+        const key = recordsKeyForUser(user.id);
+        if (localStorage.getItem(key) !== null) return;
+
+        try {
+          const oldRaw = localStorage.getItem(LEGACY_KEY);
+          if (oldRaw) {
+            const oldList = JSON.parse(oldRaw);
+            if (Array.isArray(oldList) && oldList.length > 0) {
+              const migrated = oldList.map(item => ({
+                ...item,
+                pompierId: item.pompierId || user.id,
+                pompierNom: item.pompierNom || user.name
+              }));
+              localStorage.setItem(key, JSON.stringify(migrated));
+            }
+          }
+          const oldTarget = localStorage.getItem(LEGACY_TARGET_KEY);
+          if (oldTarget !== null && localStorage.getItem(targetKeyForUser(user.id)) === null) {
+            localStorage.setItem(targetKeyForUser(user.id), oldTarget);
+          }
+        } catch (e) {
+          console.warn('Migration ignorée :', e);
+        }
+      }
+
+      function loadUserSessionData(user) {
+        migrateLegacyDataIfNeeded(user);
+        try {
+          const saved = JSON.parse(localStorage.getItem(recordsKeyForUser(user.id)) || '[]');
+          records = Array.isArray(saved) ? saved : [];
+        } catch (e) {
+          records = [];
+          say('Les données locales de ce profil n’ont pas pu être lues.');
+        }
+      }
+
+      function persist() {
+        if (!currentUser) return;
+        try {
+          localStorage.setItem(recordsKeyForUser(currentUser.id), JSON.stringify(records));
+        } catch (e) {
+          say('Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.');
+        }
+      }
+
+      function computeGlobalStats() {
+        let totalAddresses = 0;
+        let totalDone = 0;
+        let totalAbsent = 0;
+        let totalQty = 0;
+        let totalDon = 0;
+
+        const perUser = users.map(u => {
+          let list = [];
+          if (currentUser && u.id === currentUser.id) {
+            list = records;
+          } else {
+            try {
+              const parsed = JSON.parse(localStorage.getItem(recordsKeyForUser(u.id)) || '[]');
+              if (Array.isArray(parsed)) list = parsed;
+            } catch (e) {
+              list = [];
+            }
+          }
+
+          const qty = list.reduce((s, x) => s + Number(x.qty || 0), 0);
+          const don = list.reduce((s, x) => s + Number(x.don || 0), 0);
+          const done = list.filter(x => x.status === 'done').length;
+          const absent = list.filter(x => x.status === 'absent').length;
+
+          totalAddresses += list.length;
+          totalDone += done;
+          totalAbsent += absent;
+          totalQty += qty;
+          totalDon += don;
+
+          return {
+            id: u.id,
+            name: u.name,
+            addresses: list.length,
+            done,
+            absent,
+            qty,
+            don
+          };
+        });
+
+        return {
+          totalAddresses,
+          totalDone,
+          totalAbsent,
+          totalQty,
+          totalDon,
+          perUser
+        };
+      }
+
+      function showAuthScreen() {
+        currentUser = null;
+        records = [];
+        editing = null;
+        lastGPS = null;
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+        $('mainApp').classList.add('hidden');
+        $('authView').classList.remove('hidden');
+        $('loginPin').value = '';
+        sayAuth('');
+      }
+
+      function activateUserSession(user) {
+        currentUser = user;
+        try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
+        $('currentUserLabel').textContent = `${user.name} (${user.id})`;
+        $('sessionUserName').textContent = user.name;
+        loadUserSessionData(user);
+        resetForm();
+        render();
+        initMapIfNeeded();
+        if (map) {
+          requestAnimationFrame(() => map.invalidateSize(true));
+        }
+      }
+
       async function geocodeAddress(query) {
         try {
           const url = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=1`;
@@ -345,6 +645,9 @@
       }
 
       function renderMap() {
+        initMapIfNeeded();
+        if (!map || !mapMarkers) return;
+
         mapMarkers.clearLayers();
         const filter = $('mapFilter').value;
 
@@ -378,7 +681,8 @@
           details.textContent =
             'Statut : ' + (labels[record.status] || 'Inconnu') +
             '\nCalendriers : ' + Number(record.qty || 0) +
-            '\nDon : ' + money(record.don);
+            '\nDon : ' + money(record.don) +
+            (record.pompierNom ? '\nPompier : ' + record.pompierNom : '');
           details.style.whiteSpace = 'pre-line';
           popup.appendChild(details);
 
@@ -402,6 +706,8 @@
       }
 
       function render() {
+        if (!currentUser) return;
+
         const visited = records.filter(x => x.status === 'done').length;
         $('total').textContent = records.length;
         $('done').textContent = visited;
@@ -410,7 +716,8 @@
         const distributed = records.reduce((a, x) => a + Number(x.qty || 0), 0);
         $('qtyTotal').textContent = distributed;
 
-        const target = Number(localStorage.getItem('calendriers_objectif') || 0);
+        let target = 0;
+        try { target = Number(localStorage.getItem(targetKeyForUser(currentUser.id)) || 0); } catch (_) {}
         const percent = target > 0 ? Math.min(100, Math.round(distributed / target * 100)) : 0;
 
         $('targetQty').value = target || '';
@@ -420,12 +727,32 @@
         $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
         $('absent').textContent = records.filter(x => x.status === 'absent').length;
 
+        const globalStats = computeGlobalStats();
+        let globalTarget = 0;
+        try { globalTarget = Number(localStorage.getItem(GLOBAL_TARGET_KEY) || 0); } catch (_) {}
+        const globalPercent = globalTarget > 0
+          ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
+          : 0;
+
+        $('globalTargetQty').value = globalTarget || '';
+        $('globalTargetProgress').textContent = `${globalStats.totalQty} / ${globalTarget} (${globalPercent} %)`;
+        $('globalTargetBar').style.width = globalPercent + '%';
+        $('globalQtyTotal').textContent = globalStats.totalQty;
+        $('globalDonTotal').textContent = money(globalStats.totalDon);
+        $('globalTotal').textContent = globalStats.totalAddresses;
+        $('globalDone').textContent = globalStats.totalDone;
+        $('globalAbsent').textContent = globalStats.totalAbsent;
+
+        $('globalBreakdown').innerHTML = globalStats.perUser
+          .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong> : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
+          .join('');
+
         const q = $('search').value.toLocaleLowerCase('fr');
         const f = $('filter').value;
 
         const rows = records
           .filter(x =>
-            (x.addr + ' ' + x.sector + ' ' + x.notes).toLocaleLowerCase('fr').includes(q) &&
+            (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || '')).toLocaleLowerCase('fr').includes(q) &&
             (f === 'all' || x.status === f)
           )
           .sort((a, b) =>
@@ -443,7 +770,7 @@
               <span class="pill">${esc(labels[x.status])}</span>
             </div>
             <p class="muted">
-              ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')} ${x.lat ? '· 📍 GPS' : ''}
+              ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· 📍 GPS' : ''}
             </p>
             <p class="muted">
               ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
@@ -483,7 +810,87 @@
         setTimeout(() => URL.revokeObjectURL(url), 1500);
       }
 
-      // Événements de navigation et filtres
+      $('toggleLoginPin').addEventListener('click', () => {
+        const input = $('loginPin');
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        $('toggleLoginPin').textContent = isPassword ? 'Masquer' : 'Afficher';
+      });
+
+      $('loginForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const idInput = $('loginId').value.trim().toLowerCase();
+        const pinInput = $('loginPin').value.trim();
+
+        if (!idInput || !pinInput) {
+          sayAuth('Veuillez saisir à la fois l’identifiant pompier et le code PIN.', 'error');
+          return;
+        }
+
+        const userMatch = users.find(u => u.id.toLowerCase() === idInput);
+        if (!userMatch) {
+          sayAuth(`Identifiant « ${idInput} » introuvable (test : pompier1 ou pompier2).`, 'error');
+          return;
+        }
+
+        if (String(userMatch.pin) !== pinInput) {
+          sayAuth(`Identifiant reconnu (${userMatch.name}), mais le code PIN est incorrect.`, 'error');
+          return;
+        }
+
+        sayAuth(`Connexion réussie (${userMatch.name})…`, 'ok');
+        try {
+          activateUserSession(userMatch);
+        } catch (err) {
+          sayAuth(`Connexion validée mais alerte affichage : ${err.message}`, 'error');
+        } finally {
+          $('authView').classList.add('hidden');
+          $('mainApp').classList.remove('hidden');
+          sayAuth('', 'ok');
+        }
+      });
+
+      $('registerForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const idClean = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        const nameClean = $('newName').value.trim();
+        const pinClean = $('newPin').value.trim();
+
+        if (!idClean) {
+          sayAuth('Veuillez saisir un identifiant valide (lettres, chiffres, tirets).', 'error');
+          return;
+        }
+        if (!nameClean) {
+          sayAuth('Veuillez saisir un nom affiché.', 'error');
+          return;
+        }
+        if (pinClean.length < 4) {
+          sayAuth('Le code PIN doit contenir au moins 4 caractères.', 'error');
+          return;
+        }
+        if (users.some(u => u.id.toLowerCase() === idClean)) {
+          sayAuth(`L’identifiant « ${idClean} » existe déjà.`, 'error');
+          return;
+        }
+
+        const created = { id: idClean, name: nameClean, pin: pinClean };
+        users.push(created);
+        saveUsers();
+        $('registerForm').reset();
+        sayAuth(`Profil « ${created.name} » créé et connecté.`, 'ok');
+        try {
+          activateUserSession(created);
+        } catch (err) {
+          sayAuth(`Profil créé mais alerte affichage : ${err.message}`, 'error');
+        } finally {
+          $('authView').classList.add('hidden');
+          $('mainApp').classList.remove('hidden');
+          sayAuth('', 'ok');
+        }
+      });
+
+      $('logoutBtn').addEventListener('click', showAuthScreen);
+
       $('listToggle').addEventListener('click', () => {
         const content = $('addressListContent');
         const opening = content.classList.contains('hidden');
@@ -505,21 +912,30 @@
         $('mapView').classList.remove('hidden');
         $('homeTab').classList.remove('active');
         $('mapTab').classList.add('active');
-        requestAnimationFrame(() => {
-          map.invalidateSize(true);
-          renderMap();
-        });
+        initMapIfNeeded();
+        if (map) {
+          requestAnimationFrame(() => {
+            map.invalidateSize(true);
+            renderMap();
+          });
+        }
       });
 
       $('mapFilter').addEventListener('change', renderMap);
 
       $('targetQty').addEventListener('change', () => {
+        if (!currentUser) return;
         const value = Math.max(0, Number($('targetQty').value) || 0);
-        localStorage.setItem('calendriers_objectif', value);
+        try { localStorage.setItem(targetKeyForUser(currentUser.id), value); } catch (_) {}
         render();
       });
 
-      // Géolocalisation GPS
+      $('globalTargetQty').addEventListener('change', () => {
+        const value = Math.max(0, Number($('globalTargetQty').value) || 0);
+        try { localStorage.setItem(GLOBAL_TARGET_KEY, value); } catch (_) {}
+        render();
+      });
+
       $('gpsBtn').addEventListener('click', () => {
         if (!navigator.geolocation) {
           $('gpsMessage').textContent = 'La géolocalisation n’est pas disponible dans ce navigateur.';
@@ -588,9 +1004,9 @@
         }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
       });
 
-      // Soumission du formulaire
       $('form').addEventListener('submit', async e => {
         e.preventDefault();
+        if (!currentUser) return;
         const addr = $('address').value.trim();
         if (!addr) return;
 
@@ -601,7 +1017,6 @@
         let lat = lastGPS?.lat ?? old?.lat ?? null;
         let lon = lastGPS?.lon ?? old?.lon ?? null;
 
-        // Si aucune coordonnée GPS n'est attachée (saisie manuelle), tentative de géocodage via IGN
         if (lat === null || lon === null) {
           $('submitBtn').disabled = true;
           const query = [addr, $('sector').value.trim()].filter(Boolean).join(', ');
@@ -615,6 +1030,8 @@
 
         const item = {
           id: editing || 'a' + Date.now() + Math.random().toString(36).slice(2),
+          pompierId: old?.pompierId || currentUser.id,
+          pompierNom: old?.pompierNom || currentUser.name,
           addr,
           sector: $('sector').value.trim(),
           date: $('date').value,
@@ -640,7 +1057,6 @@
 
       $('cancelBtn').addEventListener('click', resetForm);
 
-      // Actions sur la liste des adresses
       $('list').addEventListener('click', e => {
         const b = e.target.closest('button[data-action]');
         if (!b) return;
@@ -675,22 +1091,35 @@
       $('search').addEventListener('input', render);
       $('filter').addEventListener('change', render);
 
-      // Export CSV
       $('csvBtn').addEventListener('click', () => {
         const rows = [
-          ['Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
-          ...records.map(x => [x.addr, x.sector, x.date, labels[x.status], x.qty, x.don, x.notes, x.lat ?? '', x.lon ?? ''])
+          ['Identifiant pompier', 'Pompier', 'Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
+          ...records.map(x => [
+            x.pompierId || currentUser?.id || '',
+            x.pompierNom || currentUser?.name || '',
+            x.addr,
+            x.sector,
+            x.date,
+            labels[x.status],
+            x.qty,
+            x.don,
+            x.notes,
+            x.lat ?? '',
+            x.lon ?? ''
+          ])
         ];
         const csv = rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
-        download('\ufeff' + csv, 'text/csv;charset=utf-8', 'suivi_calendriers_pompiers.csv');
+        download('\ufeff' + csv, 'text/csv;charset=utf-8', `suivi_calendriers_${currentUser?.id || 'local'}.csv`);
       });
 
-      // Export JSON
       $('jsonBtn').addEventListener('click', () => {
-        download(JSON.stringify(records, null, 2), 'application/json', 'sauvegarde_calendriers_pompiers.json');
+        download(
+          JSON.stringify(records, null, 2),
+          'application/json',
+          `sauvegarde_calendriers_${currentUser?.id || 'local'}.json`
+        );
       });
 
-      // Import JSON
       $('restore').addEventListener('change', async e => {
         const file = e.target.files[0];
         if (!file) {
@@ -714,12 +1143,16 @@
             throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
           }
 
-          if (!confirm(`Remplacer les données actuelles par ${imported.length} fiches ?`)) {
+          if (!confirm(`Remplacer les données de ${currentUser.name} par ${imported.length} fiches ?`)) {
             say('Import annulé.');
             return;
           }
 
-          records = imported;
+          records = imported.map(x => ({
+            ...x,
+            pompierId: x.pompierId || currentUser.id,
+            pompierNom: x.pompierNom || currentUser.name
+          }));
           persist();
           resetForm();
           render();
@@ -731,26 +1164,29 @@
         }
       });
 
-      // Réinitialisation complète
       $('clearBtn').addEventListener('click', () => {
-        if (confirm('Supprimer toutes les adresses ?') && confirm('Confirmer définitivement cette suppression ?')) {
+        if (!currentUser) return;
+        if (confirm(`Supprimer toutes les adresses de ${currentUser.name} ?`) && confirm('Confirmer définitivement cette suppression ?')) {
           records = [];
           persist();
           resetForm();
           render();
-          say('Toutes les fiches ont été supprimées.');
+          say('Toutes les fiches de ce profil ont été supprimées.');
         }
       });
 
-      // Chargement initial
-      $('date').value = today();
-      try {
-        const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
-        if (Array.isArray(saved)) records = saved;
-      } catch (e) {
-        say('Les données locales n’ont pas pu être lues.');
+      // Démarrage
+      loadUsers();
+      let savedSessionId = null;
+      try { savedSessionId = localStorage.getItem(SESSION_KEY); } catch (_) {}
+      const activeUser = users.find(u => u.id === savedSessionId);
+      if (activeUser) {
+        activateUserSession(activeUser);
+        $('authView').classList.add('hidden');
+        $('mainApp').classList.remove('hidden');
+      } else {
+        showAuthScreen();
       }
-      render();
     })();
   </script>
 </body>
