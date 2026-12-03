@@ -114,6 +114,27 @@ button:disabled{opacity:.55;cursor:wait}
 <p id="message" role="status" aria-live="polite"></p>
 <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
 </div>
+ <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+ // Initialisation de la carte
+const map = L.map('map').setView(
+  [48.6876372, -3.1784374], 15
+);
+
+L.tileLayer(
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {
+    attribution: '&copy; OpenStreetMap'
+  }
+).addTo(map);
+
+const mapMarkers = L.featureGroup().addTo(map);
+
+const mapColors = {
+  done: '#16a34a',
+  todo: '#f59e0b',
+  absent: '#dc2626',
+  refused: '#6b7280'
+};
 <script>
 (()=>{
 'use strict';
@@ -125,6 +146,86 @@ const money=n=>Number(n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maxi
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say=t=>$('message').textContent=t;
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(records));}catch(e){say("Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.");}}
+ function renderMap() {
+
+  mapMarkers.clearLayers();
+
+  const filter = $('mapFilter').value;
+
+  const visibleRecords = records.filter(record => {
+
+    if (filter !== 'all' && record.status !== filter) {
+      return false;
+    }
+
+    const lat = Number(record.lat);
+    const lon = Number(record.lon);
+
+    return Number.isFinite(lat) &&
+      Number.isFinite(lon) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lon) <= 180 &&
+      !(lat === 0 && lon === 0);
+  });
+
+  visibleRecords.forEach(record => {
+
+    const color = mapColors[record.status] || '#6b7280';
+
+    const marker = L.circleMarker(
+      [Number(record.lat), Number(record.lon)],
+      {
+        radius: 9,
+        color: color,
+        fillColor: color,
+        fillOpacity: 0.9,
+        weight: 2
+      }
+    );
+
+    const popup = document.createElement('div');
+
+    const title = document.createElement('strong');
+    title.textContent = record.addr || 'Adresse inconnue';
+    popup.appendChild(title);
+
+    const details = document.createElement('p');
+    details.textContent =
+      'Statut : ' + (labels[record.status] || 'Inconnu') +
+      '\nCalendriers : ' + Number(record.qty || 0) +
+      '\nDon : ' + money(record.don);
+
+    details.style.whiteSpace = 'pre-line';
+    popup.appendChild(details);
+
+    if (record.sector) {
+      const sector = document.createElement('p');
+      sector.textContent = 'Secteur : ' + record.sector;
+      popup.appendChild(sector);
+    }
+
+    marker.bindPopup(popup);
+    mapMarkers.addLayer(marker);
+  });
+
+  const quantity = visibleRecords.reduce(
+    (sum, record) => sum + Number(record.qty || 0), 0
+  );
+
+  $('mapStats').textContent =
+    visibleRecords.length + ' adresse(s) affichée(s) · ' +
+    quantity + ' calendrier(s) distribué(s)';
+
+  if (
+    !$('mapView').classList.contains('hidden') &&
+    mapMarkers.getLayers().length > 0
+  ) {
+    map.fitBounds(mapMarkers.getBounds(), {
+      padding: [25, 25],
+      maxZoom: 18
+    });
+  }
+}
 function render(){
  const visited=records.filter(x=>x.status==='done').length;
  $('total').textContent=records.length;$('done').textContent=visited;
@@ -148,6 +249,41 @@ $('targetBar').style.width=percent+'%';
  <p class="muted">${Number(x.qty||0)} calendrier(s) · ${money(x.don)}</p>
  ${x.notes?`<p class="muted">${esc(x.notes)}</p>`:''}
  <div class="actions"><button data-action="edit" data-id="${esc(x.id)}">Modifier</button><button data-action="done" data-id="${esc(x.id)}">✓ Visité</button><button data-action="absent" data-id="${esc(x.id)}">Absent</button><button data-action="delete" data-id="${esc(x.id)}">Supprimer</button></div></article>`).join('');
+ renderMap();
+ // Navigation entre les deux onglets
+$('homeTab').addEventListener('click', () => {
+
+  $('homeView').classList.remove('hidden');
+  $('mapView').classList.add('hidden');
+
+  $('homeTab').classList.add('active');
+  $('mapTab').classList.remove('active');
+
+});
+
+$('mapTab').addEventListener('click', () => {
+
+  $('homeView').classList.add('hidden');
+  $('mapView').classList.remove('hidden');
+
+  $('homeTab').classList.remove('active');
+  $('mapTab').classList.add('active');
+
+  map.invalidateSize();
+
+  renderMap();
+
+  if (mapMarkers.getLayers().length > 0) {
+    map.fitBounds(mapMarkers.getBounds(), {
+      padding: [25, 25],
+      maxZoom: 18
+    });
+  }
+
+});
+
+// Filtrage des marqueurs
+$('mapFilter').addEventListener('change', renderMap);
 }
  $('targetQty').addEventListener('change',()=>{
   const value=Math.max(0,Number($('targetQty').value)||0);
