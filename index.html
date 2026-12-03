@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#b91c1c">
-<title>Suivi des calendriers des pompiers</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+ <title>Suivi des calendriers des pompiers</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#202124;background:#f4f5f7}
 *{box-sizing:border-box}body{margin:0;padding:18px}.app{max-width:900px;margin:auto}
@@ -115,13 +116,36 @@ button:disabled{opacity:.55;cursor:wait}
 <section class="panel">
 <h2>Tableau de bord</h2>
 <div class="grid">
-  <input id="targetQty" type="number" min="0" step="1"
-         value="0" placeholder="Nombre total à distribuer">
-  <p class="muted" id="targetProgress">0 / 0 calendrier distribué</p>
-  <div class="progress-bar">
-    <div id="targetBar" style="width:0%"></div>
+
+  <div class="stat">
+    <label for="targetQty">Objectif de calendriers à distribuer</label>
+    <input
+      id="targetQty"
+      type="number"
+      min="0"
+      step="1"
+      value="0"
+      placeholder="Ex. 500"
+    >
+
+    <p id="targetProgress" class="muted">
+      0 / 0 calendriers distribués (0 %)
+    </p>
+
+    <div style="width:100%;height:12px;background:#e5e7eb;border-radius:10px;overflow:hidden;margin-top:8px">
+      <div id="targetBar" style="width:0%;height:100%;background:#16a34a;border-radius:10px;transition:width 0.3s"></div>
+    </div>
   </div>
+
+  <div class="stat">Adresses enregistrées<b id="total">0</b></div>
+  <div class="stat">Maisons visitées<b id="done">0</b></div>
+  <div class="stat">Progression<b id="progress">0 %</b></div>
+  <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
+  <div class="stat">Dons récoltés<b id="donTotal">0 €</b></div>
+  <div class="stat">Absents / à repasser<b id="absent">0</b></div>
+
 </div>
+</section>
  <div class="stat">
   <label for="targetQty">Objectif de calendriers à distribuer</label>
 
@@ -196,17 +220,24 @@ button:disabled{opacity:.55;cursor:wait}
 
   <div id="addressListContent" class="hidden">
 
-    <!-- Conserver ici ton champ de recherche actuel -->
-    <!-- Conserver ici ton filtre par état actuel -->
-    <!-- Conserver ici ton compteur d'adresses -->
-    <!-- Conserver ici la liste des adresses -->
+    <label for="search">Rechercher</label>
+    <input id="search" placeholder="Adresse, quartier, observation…">
 
+    <label for="filter">Filtrer par état</label>
+    <select id="filter">
+      <option value="all">Tous les états</option>
+      <option value="todo">À faire</option>
+      <option value="done">Visités</option>
+      <option value="absent">Absents</option>
+      <option value="refused">Refus</option>
+    </select>
 
+    <p class="muted" id="count"></p>
+    <div id="list"></div>
+    <p class="muted hidden" id="empty">Aucune adresse enregistrée.</p>
 
-</section><label for="search">Rechercher</label><input id="search" placeholder="Adresse, quartier, observation…">
-<label for="filter">Filtrer par état</label><select id="filter"><option value="all">Tous les états</option><option value="todo">À faire</option><option value="done">Visités</option><option value="absent">Absents</option><option value="refused">Refus</option></select>
-<p class="muted" id="count"></p><div id="list"></div><p class="muted" id="empty">Aucune adresse enregistrée.</p>
   </div>
+
 </section>
 <section class="panel">
 <h2>Exporter et sauvegarder</h2>
@@ -252,13 +283,6 @@ button:disabled{opacity:.55;cursor:wait}
 const map = L.map('map').setView(
   [48.6876372, -3.1784374], 15
 );
-
-L.tileLayer(
-  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  {
-    attribution: '&copy; OpenStreetMap'
-  }
-).addTo(map);
 
 const mapMarkers = L.featureGroup().addTo(map);
 
@@ -420,28 +444,28 @@ $('targetBar').style.width=percent+'%';
  <p class="muted">${Number(x.qty||0)} calendrier(s) · ${money(x.don)}</p>
  ${x.notes?`<p class="muted">${esc(x.notes)}</p>`:''}
  <div class="actions"><button data-action="edit" data-id="${esc(x.id)}">Modifier</button><button data-action="done" data-id="${esc(x.id)}">✓ Visité</button><button data-action="absent" data-id="${esc(x.id)}">Absent</button><button data-action="delete" data-id="${esc(x.id)}">Supprimer</button></div></article>`).join('');
- renderMap();
+ rendermap();
+ 
+ $('listToggle').addEventListener('click', () => {
+  const content = $('addressListContent');
 
-// Filtrage des marqueurs
-$('mapFilter').addEventListener('change', renderMap);
-}
- // Navigation entre les deux onglets
-$('homeTab').addEventListener('click', () => {
-  $('homeView').classList.remove('hidden');
-  $('mapView').classList.add('hidden');
+  const opening = content.classList.contains('hidden');
 
-  $('homeTab').classList.add('active');
-  $('mapTab').classList.remove('active');
+  content.classList.toggle('hidden', !opening);
+
+  $('listToggle').textContent = opening
+    ? 'Masquer les adresses'
+    : 'Afficher les adresses';
+
+  $('listToggle').setAttribute(
+    'aria-expanded',
+    String(opening)
+  );
+
+  if (opening) {
+    $('search').focus({ preventScroll: true });
+  }
 });
-
-$('mapTab').addEventListener('click', () => {
-  $('homeView').classList.add('hidden');
-  $('mapView').classList.remove('hidden');
-
-  $('homeTab').classList.remove('active');
-  $('mapTab').classList.add('active');
-
-  map.invalidateSize();
   renderMap();
 
   if (mapMarkers.getLayers().length > 0) {
@@ -453,10 +477,31 @@ $('mapTab').addEventListener('click', () => {
 });
 
 // Filtrage des marqueurs
-$('mapFilter').addEventListener('change', renderMap);
  $('targetQty').addEventListener('change',()=>{
   const value=Math.max(0,Number($('targetQty').value)||0);
   localStorage.setItem('calendriers_objectif',value);
+
+// Afficher ou masquer le répertoire des adresses
+$('listToggle').addEventListener('click', () => {
+  const content = $('addressListContent');
+  const opening = content.classList.contains('hidden');
+
+  content.classList.toggle('hidden', !opening);
+
+  $('listToggle').textContent = opening
+    ? 'Masquer les adresses'
+    : 'Afficher les adresses';
+
+  $('listToggle').setAttribute(
+    'aria-expanded',
+    String(opening)
+  );
+
+  if (opening) {
+    $('search').focus({ preventScroll: true });
+  }
+});
+  
   render();
 });
 function resetForm(){editing=null;lastGPS=null;$('form').reset();$('date').value=today();$('qty').value=0;$('don').value=0;$('formTitle').textContent='Ajouter une adresse';$('submitBtn').textContent="Ajouter l'adresse";$('cancelBtn').classList.add('hidden');$('coords').textContent='';}
