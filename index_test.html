@@ -49,6 +49,30 @@
       padding: 5px 10px;
       font-size: .84rem;
     }
+    .sector-summary-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .sector-card {
+      border: 1px solid #e5e7eb;
+      background: #fafafa;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .sector-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .sector-metrics {
+      font-size: .88rem;
+      color: #374151;
+      line-height: 1.45;
+    }
     label { display: block; font-size: .85rem; font-weight: 600; margin: 9px 0 5px; }
     input, select, textarea {
       width: 100%;
@@ -94,6 +118,17 @@
     }
     .role-admin { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .role-user { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
+    .sector-badge {
+      display: inline-block;
+      font-size: .78rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+      background: #f3f4f6;
+      color: #374151;
+      border: 1px solid #d1d5db;
+    }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
     #message, #authMessage {
@@ -169,7 +204,17 @@
       padding: 10px 0;
     }
     .profile-item:first-child { border-top: 0; }
+    .admin-subbox {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
 
+    @media (max-width: 640px) {
+      .sector-summary-list { grid-template-columns: 1fr; }
+    }
     @media (max-width: 560px) {
       body { padding: 10px; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -182,7 +227,7 @@
     <header>
       <div style="font-size:2rem">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-      <div class="sub">Mode test local avec rôles (Admin / Utilisateur normal) + compteur global</div>
+      <div class="sub">Mode test local avec rôles, secteurs de tournées et compteur global</div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION LOCAL -->
@@ -220,6 +265,7 @@
         <div class="user-badge">
           Connecté : <strong id="currentUserLabel">—</strong>
           <span id="currentRoleBadge" class="role-badge"></span>
+          <span id="currentSectorBadge" class="sector-badge hidden"></span>
         </div>
         <button id="logoutBtn" type="button">Déconnexion</button>
       </div>
@@ -272,6 +318,28 @@
           </div>
 
           <div id="globalBreakdown" class="breakdown"></div>
+
+          <h3>Récapitulatif global par secteur (tous pompiers sur cet appareil)</h3>
+          <p class="muted">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
+          <div id="sectorSummary" class="sector-summary-list"></div>
+        </section>
+
+        <!-- GESTION DES SECTEURS DE TOURNÉES -->
+        <section class="panel">
+          <h2>Secteurs de tournées</h2>
+          <p class="muted">Ajoutez un secteur (quartier, village, zone) pour le retrouver facilement lors de l'ajout d'adresses et dans le récapitulatif global.</p>
+
+          <form id="sectorForm" class="row" style="align-items:flex-end">
+            <div>
+              <label for="newSectorName">Nouveau secteur</label>
+              <input id="newSectorName" placeholder="Ex. Nord-Bourg, Saint-Jean, Zone Est…">
+            </div>
+            <div style="flex:0 0 auto">
+              <button class="primary" type="submit">Ajouter le secteur</button>
+            </div>
+          </form>
+
+          <div id="sectorsChips" class="breakdown"></div>
         </section>
 
         <section class="panel">
@@ -286,8 +354,9 @@
 
             <div class="row">
               <div>
-                <label for="sector">Quartier / village</label>
-                <input id="sector" placeholder="Centre-bourg">
+                <label for="sector">Secteur / quartier / village</label>
+                <input id="sector" list="sectorsDatalist" placeholder="Choisir ou saisir un secteur">
+                <datalist id="sectorsDatalist"></datalist>
               </div>
               <div>
                 <label for="date">Date du passage</label>
@@ -334,16 +403,26 @@
 
           <div id="addressListContent" class="hidden">
             <label for="search">Rechercher</label>
-            <input id="search" placeholder="Adresse, quartier, observation…">
+            <input id="search" placeholder="Adresse, secteur, observation…">
 
-            <label for="filter">Filtrer par état</label>
-            <select id="filter">
-              <option value="all">Tous les états</option>
-              <option value="todo">À faire</option>
-              <option value="done">Visités</option>
-              <option value="absent">Absents</option>
-              <option value="refused">Refus</option>
-            </select>
+            <div class="row">
+              <div>
+                <label for="filter">Filtrer par état</label>
+                <select id="filter">
+                  <option value="all">Tous les états</option>
+                  <option value="todo">À faire</option>
+                  <option value="done">Visités</option>
+                  <option value="absent">Absents</option>
+                  <option value="refused">Refus</option>
+                </select>
+              </div>
+              <div>
+                <label for="sectorFilter">Filtrer par secteur</label>
+                <select id="sectorFilter">
+                  <option value="all">Tous les secteurs</option>
+                </select>
+              </div>
+            </div>
 
             <p class="muted" id="count"></p>
             <div id="list"></div>
@@ -351,10 +430,23 @@
           </div>
         </section>
 
-        <!-- SECTION RÉSERVÉE AUX ADMIN : GESTION DES PROFILS ET RÔLES -->
+        <!-- SECTION RÉSERVÉE AUX ADMIN : GESTION DES PROFILS, RÔLES ET SECTEURS -->
         <section class="panel admin-only" id="adminProfilesPanel">
           <h2>Administration des profils et droits</h2>
-          <p class="muted">Réservé au rôle <strong>Admin</strong> : créer un profil avec son rôle et modifier les droits des profils locaux.</p>
+          <p class="muted">Réservé au rôle <strong>Admin</strong> : créez des secteurs de tournées, créez des profils et attribuez leur rôle et leur secteur par défaut.</p>
+
+          <!-- Création rapide d'un secteur directement dans l'administration des profils -->
+          <div class="admin-subbox">
+            <form id="adminSectorForm" class="row" style="align-items:flex-end">
+              <div>
+                <label for="adminNewSectorName" style="margin-top:0">Créer un secteur de tournée</label>
+                <input id="adminNewSectorName" placeholder="Ex. Bourg Centre, Route de Guingamp…">
+              </div>
+              <div style="flex:0 0 auto">
+                <button type="submit">+ Créer ce secteur</button>
+              </div>
+            </form>
+          </div>
 
           <form id="registerForm" novalidate>
             <div class="row">
@@ -366,11 +458,20 @@
                 <label for="newName">Nom affiché *</label>
                 <input id="newName" placeholder="Ex. L. Martin">
               </div>
+            </div>
+
+            <div class="row">
               <div>
                 <label for="newRole">Rôle *</label>
                 <select id="newRole">
                   <option value="user">Utilisateur normal (accès restreint)</option>
                   <option value="admin">Admin (tous les droits)</option>
+                </select>
+              </div>
+              <div>
+                <label for="newUserSector">Secteur attribué</label>
+                <select id="newUserSector">
+                  <option value="">Aucun secteur par défaut</option>
                 </select>
               </div>
             </div>
@@ -414,14 +515,24 @@
         <section class="panel">
           <h2>Carte des distributions</h2>
 
-          <label for="mapFilter">Filtrer par état</label>
-          <select id="mapFilter">
-            <option value="all">Tous les états</option>
-            <option value="todo">À faire</option>
-            <option value="done">Visités</option>
-            <option value="absent">Absents</option>
-            <option value="refused">Refus</option>
-          </select>
+          <div class="row">
+            <div>
+              <label for="mapFilter">Filtrer par état</label>
+              <select id="mapFilter">
+                <option value="all">Tous les états</option>
+                <option value="todo">À faire</option>
+                <option value="done">Visités</option>
+                <option value="absent">Absents</option>
+                <option value="refused">Refus</option>
+              </select>
+            </div>
+            <div>
+              <label for="mapSectorFilter">Filtrer par secteur</label>
+              <select id="mapSectorFilter">
+                <option value="all">Tous les secteurs</option>
+              </select>
+            </div>
+          </div>
 
           <p id="mapStats" class="muted"></p>
           <div id="map"></div>
@@ -449,12 +560,15 @@
       const USERS_KEY = 'calendriers_pompiers_users_v2';
       const SESSION_KEY = 'calendriers_pompiers_session_v2';
       const GLOBAL_TARGET_KEY = 'calendriers_pompiers_global_target_v1';
+      const SECTORS_KEY = 'calendriers_pompiers_sectors_v1';
 
       const DEFAULT_USERS = [
-        { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin' },
-        { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user' },
-        { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user' }
+        { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin', sector: '' },
+        { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user', sector: 'Centre-bourg' },
+        { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user', sector: 'Nord' }
       ];
+
+      const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
 
       const roleLabels = {
         admin: 'Admin',
@@ -475,6 +589,7 @@
       };
 
       let users = [];
+      let sectors = [];
       let currentUser = null;
       let records = [];
       let editing = null;
@@ -533,7 +648,8 @@
           if (Array.isArray(parsed) && parsed.length > 0) {
             users = parsed.map(u => ({
               ...u,
-              role: u.role === 'admin' ? 'admin' : 'user'
+              role: u.role === 'admin' ? 'admin' : 'user',
+              sector: String(u.sector || '').trim()
             }));
             return;
           }
@@ -553,6 +669,40 @@
           localStorage.setItem(USERS_KEY, JSON.stringify(users));
         } catch (e) {
           say('Impossible d’enregistrer les profils.');
+        }
+      }
+
+      function loadSectors() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(SECTORS_KEY) || 'null');
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            sectors = parsed.map(s => String(s).trim()).filter(Boolean);
+            return;
+          }
+        } catch (e) {
+          console.warn('Lecture secteurs impossible :', e);
+        }
+        sectors = [...DEFAULT_SECTORS];
+        try {
+          localStorage.setItem(SECTORS_KEY, JSON.stringify(sectors));
+        } catch (e) {}
+      }
+
+      function saveSectors() {
+        try {
+          localStorage.setItem(SECTORS_KEY, JSON.stringify(sectors));
+        } catch (e) {
+          say('Impossible d’enregistrer les secteurs.');
+        }
+      }
+
+      function ensureSectorExists(sectorName) {
+        const clean = String(sectorName || '').trim();
+        if (!clean) return;
+        if (!sectors.some(s => s.toLocaleLowerCase('fr') === clean.toLocaleLowerCase('fr'))) {
+          sectors.push(clean);
+          sectors.sort((a, b) => a.localeCompare(b, 'fr'));
+          saveSectors();
         }
       }
 
@@ -609,6 +759,14 @@
         badge.textContent = roleLabels[currentUser?.role || 'user'];
         badge.className = 'role-badge ' + (admin ? 'role-admin' : 'role-user');
 
+        const sectorBadge = $('currentSectorBadge');
+        if (currentUser?.sector) {
+          sectorBadge.textContent = '📍 ' + currentUser.sector;
+          sectorBadge.classList.remove('hidden');
+        } else {
+          sectorBadge.classList.add('hidden');
+        }
+
         document.querySelectorAll('.admin-only').forEach(el => {
           el.classList.toggle('hidden', !admin);
         });
@@ -618,18 +776,29 @@
         $('globalTargetQty').title = admin ? '' : 'Réservé au rôle Admin';
       }
 
-      function renderProfilesAdminList() {
+      function renderProfilesAdminList(knownSectorNames) {
         if (!isAdmin()) return;
 
         $('profilesList').innerHTML = users.map(u => {
           const isSelf = currentUser && u.id === currentUser.id;
+          const sectorOptions = [
+            '<option value="">Aucun secteur par défaut</option>',
+            ...knownSectorNames.map(name =>
+              `<option value="${esc(name)}" ${u.sector === name ? 'selected' : ''}>${esc(name)}</option>`
+            )
+          ].join('');
+
           return `
             <div class="profile-item">
               <div>
                 <strong>${esc(u.name)}</strong> <span class="muted">(${esc(u.id)})</span>
                 <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
+                ${u.sector ? `<span class="sector-badge">📍 ${esc(u.sector)}</span>` : ''}
               </div>
-              <div class="actions" style="margin-top:0">
+              <div class="actions" style="margin-top:0; align-items:center">
+                <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}" style="width:auto; padding:6px 9px; font-size:.82rem">
+                  ${sectorOptions}
+                </select>
                 <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
                   ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
                 </button>
@@ -640,14 +809,9 @@
         }).join('');
       }
 
-      function computeGlobalStats() {
-        let totalAddresses = 0;
-        let totalDone = 0;
-        let totalAbsent = 0;
-        let totalQty = 0;
-        let totalDon = 0;
-
-        const perUser = users.map(u => {
+      function getAllRecordsAcrossUsers() {
+        const all = [];
+        users.forEach(u => {
           let list = [];
           if (currentUser && u.id === currentUser.id) {
             list = records;
@@ -659,7 +823,26 @@
               list = [];
             }
           }
+          list.forEach(item => {
+            all.push({
+              ...item,
+              pompierId: item.pompierId || u.id,
+              pompierNom: item.pompierNom || u.name
+            });
+          });
+        });
+        return all;
+      }
 
+      function computeGlobalStats(allRecords) {
+        let totalAddresses = 0;
+        let totalDone = 0;
+        let totalAbsent = 0;
+        let totalQty = 0;
+        let totalDon = 0;
+
+        const perUser = users.map(u => {
+          const list = allRecords.filter(x => x.pompierId === u.id);
           const qty = list.reduce((s, x) => s + Number(x.qty || 0), 0);
           const don = list.reduce((s, x) => s + Number(x.don || 0), 0);
           const done = list.filter(x => x.status === 'done').length;
@@ -674,6 +857,7 @@
           return {
             id: u.id,
             name: u.name,
+            sector: u.sector,
             addresses: list.length,
             done,
             absent,
@@ -690,6 +874,100 @@
           totalDon,
           perUser
         };
+      }
+
+      function computeSectorStats(allRecords) {
+        const mapByKey = new Map();
+
+        sectors.forEach(s => {
+          const key = s.toLocaleLowerCase('fr');
+          if (!mapByKey.has(key)) {
+            mapByKey.set(key, {
+              name: s,
+              total: 0,
+              done: 0,
+              absent: 0,
+              qty: 0,
+              don: 0,
+              pompiers: new Set()
+            });
+          }
+        });
+
+        allRecords.forEach(item => {
+          const rawSector = String(item.sector || '').trim();
+          const name = rawSector || 'Sans secteur';
+          const key = name.toLocaleLowerCase('fr');
+          if (!mapByKey.has(key)) {
+            mapByKey.set(key, {
+              name,
+              total: 0,
+              done: 0,
+              absent: 0,
+              qty: 0,
+              don: 0,
+              pompiers: new Set()
+            });
+          }
+          const entry = mapByKey.get(key);
+          entry.total += 1;
+          if (item.status === 'done') entry.done += 1;
+          if (item.status === 'absent') entry.absent += 1;
+          entry.qty += Number(item.qty || 0);
+          entry.don += Number(item.don || 0);
+          if (item.pompierNom) entry.pompiers.add(item.pompierNom);
+        });
+
+        return Array.from(mapByKey.values()).sort((a, b) => {
+          if (a.name === 'Sans secteur') return 1;
+          if (b.name === 'Sans secteur') return -1;
+          return a.name.localeCompare(b.name, 'fr');
+        });
+      }
+
+      function syncSectorControls(sectorStats) {
+        const knownNames = Array.from(new Set([
+          ...sectors,
+          ...users.map(u => u.sector).filter(Boolean),
+          ...sectorStats.map(s => s.name).filter(n => n !== 'Sans secteur')
+        ])).sort((a, b) => a.localeCompare(b, 'fr'));
+
+        $('sectorsDatalist').innerHTML = knownNames
+          .map(name => `<option value="${esc(name)}"></option>`)
+          .join('');
+
+        $('sectorsChips').innerHTML = sectors.length
+          ? sectors.map(name => `<span class="breakdown-chip">📍 <strong>${esc(name)}</strong></span>`).join('')
+          : '<span class="muted">Aucun secteur enregistré.</span>';
+
+        const prevNewUserSector = $('newUserSector').value;
+        $('newUserSector').innerHTML = [
+          '<option value="">Aucun secteur par défaut</option>',
+          ...knownNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`)
+        ].join('');
+        if (Array.from($('newUserSector').options).some(o => o.value === prevNewUserSector)) {
+          $('newUserSector').value = prevNewUserSector;
+        }
+
+        const prevListSector = $('sectorFilter').value;
+        const prevMapSector = $('mapSectorFilter').value;
+
+        const optionsHtml = [
+          '<option value="all">Tous les secteurs</option>',
+          ...sectorStats.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`)
+        ].join('');
+
+        $('sectorFilter').innerHTML = optionsHtml;
+        $('mapSectorFilter').innerHTML = optionsHtml;
+
+        if (Array.from($('sectorFilter').options).some(o => o.value === prevListSector)) {
+          $('sectorFilter').value = prevListSector;
+        }
+        if (Array.from($('mapSectorFilter').options).some(o => o.value === prevMapSector)) {
+          $('mapSectorFilter').value = prevMapSector;
+        }
+
+        return knownNames;
       }
 
       function showAuthScreen() {
@@ -741,9 +1019,12 @@
 
         mapMarkers.clearLayers();
         const filter = $('mapFilter').value;
+        const sectorFilter = $('mapSectorFilter').value;
 
         const visibleRecords = records.filter(record => {
           if (filter !== 'all' && record.status !== filter) return false;
+          const recSector = String(record.sector || '').trim() || 'Sans secteur';
+          if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
           const lat = Number(record.lat);
           const lon = Number(record.lon);
           return Number.isFinite(lat) &&
@@ -799,6 +1080,11 @@
       function render() {
         if (!currentUser) return;
 
+        applyRolePermissions();
+        const allRecords = getAllRecordsAcrossUsers();
+        const sectorStats = computeSectorStats(allRecords);
+        const knownSectorNames = syncSectorControls(sectorStats);
+
         const visited = records.filter(x => x.status === 'done').length;
         $('total').textContent = records.length;
         $('done').textContent = visited;
@@ -818,7 +1104,7 @@
         $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
         $('absent').textContent = records.filter(x => x.status === 'absent').length;
 
-        const globalStats = computeGlobalStats();
+        const globalStats = computeGlobalStats(allRecords);
         let globalTarget = 0;
         try { globalTarget = Number(localStorage.getItem(GLOBAL_TARGET_KEY) || 0); } catch (_) {}
         const globalPercent = globalTarget > 0
@@ -835,17 +1121,38 @@
         $('globalAbsent').textContent = globalStats.totalAbsent;
 
         $('globalBreakdown').innerHTML = globalStats.perUser
-          .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong> : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
+          .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
           .join('');
+
+        $('sectorSummary').innerHTML = sectorStats.map(s => {
+          const pompiersText = s.pompiers.size > 0
+            ? Array.from(s.pompiers).join(', ')
+            : 'Aucun passage enregistré';
+          return `
+            <div class="sector-card">
+              <div class="sector-card-head">
+                <strong>📍 ${esc(s.name)}</strong>
+                <span class="pill">${s.qty} cal.</span>
+              </div>
+              <div class="sector-metrics">
+                <strong>${esc(money(s.don))}</strong> · ${s.done} visitée(s) / ${s.total} fiche(s) · ${s.absent} absent(s)<br>
+                <span class="muted">Pompiers : ${esc(pompiersText)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
 
         const q = $('search').value.toLocaleLowerCase('fr');
         const f = $('filter').value;
+        const sf = $('sectorFilter').value;
 
         const rows = records
-          .filter(x =>
-            (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || '')).toLocaleLowerCase('fr').includes(q) &&
-            (f === 'all' || x.status === f)
-          )
+          .filter(x => {
+            const recSector = String(x.sector || '').trim() || 'Sans secteur';
+            return (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || '')).toLocaleLowerCase('fr').includes(q) &&
+              (f === 'all' || x.status === f) &&
+              (sf === 'all' || recSector === sf);
+          })
           .sort((a, b) =>
             (a.sector || '').localeCompare(b.sector || '', 'fr') ||
             a.addr.localeCompare(b.addr, 'fr')
@@ -861,7 +1168,7 @@
               <span class="pill">${esc(labels[x.status])}</span>
             </div>
             <p class="muted">
-              ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· 📍 GPS' : ''}
+              📍 ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}
             </p>
             <p class="muted">
               ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
@@ -876,7 +1183,7 @@
           </article>
         `).join('');
 
-        renderProfilesAdminList();
+        renderProfilesAdminList(knownSectorNames);
         renderMap();
       }
 
@@ -887,6 +1194,9 @@
         $('date').value = today();
         $('qty').value = 0;
         $('don').value = 0;
+        if (currentUser?.sector) {
+          $('sector').value = currentUser.sector;
+        }
         $('formTitle').textContent = 'Ajouter une adresse';
         $('submitBtn').textContent = "Ajouter l'adresse";
         $('cancelBtn').classList.add('hidden');
@@ -901,6 +1211,42 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
       }
+
+      // Ajout d'un secteur de tournée (section générale)
+      $('sectorForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = $('newSectorName').value.trim();
+        if (!name) {
+          say('Veuillez saisir un nom de secteur.');
+          return;
+        }
+        ensureSectorExists(name);
+        if (!$('sector').value.trim()) {
+          $('sector').value = name;
+        }
+        $('newSectorName').value = '';
+        render();
+        say(`Secteur « ${name} » ajouté.`);
+      });
+
+      // Création d'un secteur directement dans Administration des profils
+      $('adminSectorForm').addEventListener('submit', e => {
+        e.preventDefault();
+        if (!isAdmin()) {
+          say('Action réservée aux utilisateurs Admin.');
+          return;
+        }
+        const name = $('adminNewSectorName').value.trim();
+        if (!name) {
+          say('Veuillez saisir un nom de secteur.');
+          return;
+        }
+        ensureSectorExists(name);
+        $('adminNewSectorName').value = '';
+        render();
+        $('newUserSector').value = name;
+        say(`Secteur « ${name} » créé et prêt à être attribué.`);
+      });
 
       $('toggleLoginPin').addEventListener('click', () => {
         const input = $('loginPin');
@@ -942,7 +1288,6 @@
         }
       });
 
-      // Création de profil (réservé Admin)
       $('registerForm').addEventListener('submit', e => {
         e.preventDefault();
         if (!isAdmin()) {
@@ -954,6 +1299,7 @@
         const nameClean = $('newName').value.trim();
         const pinClean = $('newPin').value.trim();
         const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
+        const sectorClean = $('newUserSector').value.trim();
 
         if (!idClean) {
           say('Veuillez saisir un identifiant valide (lettres, chiffres, tirets).');
@@ -972,14 +1318,14 @@
           return;
         }
 
-        users.push({ id: idClean, name: nameClean, pin: pinClean, role: roleClean });
+        if (sectorClean) ensureSectorExists(sectorClean);
+        users.push({ id: idClean, name: nameClean, pin: pinClean, role: roleClean, sector: sectorClean });
         saveUsers();
         $('registerForm').reset();
         render();
-        say(`Profil « ${nameClean} » (${roleLabels[roleClean]}) créé.`);
+        say(`Profil « ${nameClean} » (${roleLabels[roleClean]}${sectorClean ? ' · ' + sectorClean : ''}) créé.`);
       });
 
-      // Actions sur la liste des profils (réservé Admin)
       $('profilesList').addEventListener('click', e => {
         if (!isAdmin()) return;
         const btn = e.target.closest('button[data-role-action]');
@@ -1000,6 +1346,22 @@
           render();
           say(`Profil ${targetUser.name} supprimé.`);
         }
+      });
+
+      $('profilesList').addEventListener('change', e => {
+        if (!isAdmin()) return;
+        const select = e.target.closest('select[data-role-action="change-sector"]');
+        if (!select) return;
+        const targetUser = users.find(u => u.id === select.dataset.id);
+        if (!targetUser) return;
+
+        targetUser.sector = select.value.trim();
+        saveUsers();
+        if (currentUser && targetUser.id === currentUser.id && !editing) {
+          $('sector').value = targetUser.sector;
+        }
+        render();
+        say(`Secteur de ${targetUser.name} mis à jour : ${targetUser.sector || 'Aucun'}.`);
       });
 
       $('logoutBtn').addEventListener('click', showAuthScreen);
@@ -1035,6 +1397,7 @@
       });
 
       $('mapFilter').addEventListener('change', renderMap);
+      $('mapSectorFilter').addEventListener('change', renderMap);
 
       $('targetQty').addEventListener('change', () => {
         if (!currentUser) return;
@@ -1131,13 +1494,16 @@
         const duplicate = records.find(x => x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') && x.id !== editing);
         if (duplicate && !confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?')) return;
 
+        const sectorClean = $('sector').value.trim();
+        ensureSectorExists(sectorClean);
+
         const old = records.find(x => x.id === editing);
         let lat = lastGPS?.lat ?? old?.lat ?? null;
         let lon = lastGPS?.lon ?? old?.lon ?? null;
 
         if (lat === null || lon === null) {
           $('submitBtn').disabled = true;
-          const query = [addr, $('sector').value.trim()].filter(Boolean).join(', ');
+          const query = [addr, sectorClean].filter(Boolean).join(', ');
           const geo = await geocodeAddress(query);
           if (geo) {
             lat = geo.lat;
@@ -1151,7 +1517,7 @@
           pompierId: old?.pompierId || currentUser.id,
           pompierNom: old?.pompierNom || currentUser.name,
           addr,
-          sector: $('sector').value.trim(),
+          sector: sectorClean,
           date: $('date').value,
           status: $('status').value,
           qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
@@ -1214,6 +1580,7 @@
 
       $('search').addEventListener('input', render);
       $('filter').addEventListener('change', render);
+      $('sectorFilter').addEventListener('change', render);
 
       $('csvBtn').addEventListener('click', () => {
         const rows = [
@@ -1277,11 +1644,14 @@
             return;
           }
 
-          records = imported.map(x => ({
-            ...x,
-            pompierId: x.pompierId || currentUser.id,
-            pompierNom: x.pompierNom || currentUser.name
-          }));
+          records = imported.map(x => {
+            if (x.sector) ensureSectorExists(x.sector);
+            return {
+              ...x,
+              pompierId: x.pompierId || currentUser.id,
+              pompierNom: x.pompierNom || currentUser.name
+            };
+          });
           persist();
           resetForm();
           render();
@@ -1310,6 +1680,7 @@
 
       // Démarrage
       loadUsers();
+      loadSectors();
       let savedSessionId = null;
       try { savedSessionId = localStorage.getItem(SESSION_KEY); } catch (_) {}
       const activeUser = users.find(u => u.id === savedSessionId);
