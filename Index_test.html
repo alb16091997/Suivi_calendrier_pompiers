@@ -68,8 +68,11 @@
     }
     button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
     button:disabled { opacity: .55; cursor: wait; }
-    .row { display: flex; gap: 9px; flex-wrap: wrap; }
+    .row { display: flex; gap: 9px; flex-wrap: wrap; align-items: stretch; }
     .row > * { flex: 1; }
+    .pin-wrap { display: flex; gap: 8px; align-items: center; }
+    .pin-wrap input { flex: 1; }
+    .pin-toggle { flex: 0 0 auto; white-space: nowrap; }
     .entry { border-top: 1px solid #e4e6e8; padding: 13px 0; }
     .entry:first-child { border: 0; }
     .pill {
@@ -82,7 +85,16 @@
     }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
-    #message, #authMessage { min-height: 1.4em; color: #8b2525; font-weight: 500; }
+    #message, #authMessage {
+      min-height: 1.5em;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    #authMessage:empty { display: none; }
+    .msg-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .msg-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
     .hidden { display: none !important; }
 
     .topbar {
@@ -156,45 +168,47 @@
       <section class="panel">
         <h2>Connexion pompier (mode local)</h2>
         <p class="muted">
-          Comptes de test prêts : identifiant <strong>pompier1</strong> (PIN <strong>1234</strong>) ou <strong>pompier2</strong> (PIN <strong>5678</strong>).
-          Les données restent enregistrées localement sur cet appareil.
+          Comptes de test : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong>.
         </p>
 
-        <form id="loginForm">
+        <form id="loginForm" novalidate>
           <label for="loginId">Identifiant pompier *</label>
-          <input id="loginId" required autocomplete="username" placeholder="Ex. pompier1 ou matricule">
+          <input id="loginId" autocomplete="username" placeholder="Ex. pompier1">
 
           <label for="loginPin">Code PIN *</label>
-          <input id="loginPin" type="password" inputmode="numeric" required autocomplete="current-password" placeholder="Ex. 1234">
+          <div class="pin-wrap">
+            <input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Ex. 1234">
+            <button class="pin-toggle" id="toggleLoginPin" type="button">Afficher</button>
+          </div>
 
-          <div class="row" style="margin-top:12px">
-            <button class="primary" type="submit">Se connecter</button>
+          <div class="row" style="margin-top:14px">
+            <button class="primary" id="loginSubmitBtn" type="submit">Se connecter</button>
           </div>
         </form>
 
-        <p id="authMessage" role="status" aria-live="polite"></p>
+        <div id="authMessage" role="status" aria-live="polite"></div>
       </section>
 
       <section class="panel">
         <h2>Créer un profil local de test</h2>
-        <p class="muted">Permet de simuler un autre pompier sur ce téléphone ou cet ordinateur.</p>
+        <p class="muted">Permet de simuler un autre pompier sur cet appareil.</p>
 
-        <form id="registerForm">
+        <form id="registerForm" novalidate>
           <div class="row">
             <div>
               <label for="newId">Nouvel identifiant *</label>
-              <input id="newId" required placeholder="Ex. martin">
+              <input id="newId" placeholder="Ex. martin">
             </div>
             <div>
               <label for="newName">Nom affiché *</label>
-              <input id="newName" required placeholder="Ex. L. Martin">
+              <input id="newName" placeholder="Ex. L. Martin">
             </div>
           </div>
 
           <label for="newPin">Code PIN (4 chiffres min.) *</label>
-          <input id="newPin" type="password" inputmode="numeric" minlength="4" required placeholder="Ex. 4321">
+          <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
 
-          <div class="row" style="margin-top:12px">
+          <div class="row" style="margin-top:14px">
             <button type="submit">Créer et connecter ce profil</button>
           </div>
         </form>
@@ -226,22 +240,3 @@
               <label for="targetQty" style="margin-top:0">Objectif perso</label>
               <input id="targetQty" type="number" min="0" step="1" placeholder="Ex. 250">
               <p id="targetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
-              <div style="width:100%;height:10px;background:#e5e7eb;border-radius:10px;overflow:hidden">
-                <div id="targetBar" style="width:0%;height:100%;background:#16a34a;border-radius:10px;transition:width 0.3s"></div>
-              </div>
-            </div>
-
-            <div class="stat">Adresses enregistrées<b id="total">0</b></div>
-            <div class="stat">Maisons visitées<b id="done">0</b></div>
-            <div class="stat">Progression<b id="progress">0 %</b></div>
-            <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
-            <div class="stat">Dons récoltés<b id="donTotal">0,00 €</b></div>
-            <div class="stat">Absents / à repasser<b id="absent">0</b></div>
-          </div>
-
-          <h3>Compteur global (tous profils locaux sur cet appareil)</h3>
-          <div class="grid">
-            <div class="stat global">
-              <label for="globalTargetQty" style="margin-top:0">Objectif global</label>
-              <input id="globalTargetQty" type="number" min="0" step="1" placeholder="Ex. 1000">
-              <p id="globalTargetProgress" class="muted" style="margin:6px 
