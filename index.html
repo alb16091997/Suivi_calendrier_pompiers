@@ -81,6 +81,26 @@ button:disabled{opacity:.55;cursor:wait}
   margin-top: 12px;
   font-size: .85rem;
 }
+ /* Affichage du répertoire des adresses */
+.hidden {
+  display: none !important;
+}
+
+.list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.list-heading h2 {
+  margin: 0.2em 0;
+}
+
+#listToggle {
+  white-space: nowrap;
+}
 </style>
 </head>
 <body>
@@ -159,11 +179,34 @@ button:disabled{opacity:.55;cursor:wait}
 <label for="notes">Observations</label><textarea id="notes" rows="2" placeholder="À repasser le soir, portail fermé…"></textarea>
 <div class="row" style="margin-top:12px"><button class="primary" id="submitBtn" type="submit">Ajouter l'adresse</button><button id="cancelBtn" class="hidden" type="button">Annuler la modification</button></div>
 </form></section>
-<section class="panel">
-<h2>Répertoire des adresses</h2>
-<label for="search">Rechercher</label><input id="search" placeholder="Adresse, quartier, observation…">
+<section class="panel" id="addressPanel">
+
+  <div class="list-heading">
+    <h2>Répertoire des adresses</h2>
+
+    <button
+      id="listToggle"
+      class="primary"
+      type="button"
+      aria-expanded="false"
+      aria-controls="addressListContent">
+      Afficher les adresses
+    </button>
+  </div>
+
+  <div id="addressListContent" class="hidden">
+
+    <!-- Conserver ici ton champ de recherche actuel -->
+    <!-- Conserver ici ton filtre par état actuel -->
+    <!-- Conserver ici ton compteur d'adresses -->
+    <!-- Conserver ici la liste des adresses -->
+
+
+
+</section><label for="search">Rechercher</label><input id="search" placeholder="Adresse, quartier, observation…">
 <label for="filter">Filtrer par état</label><select id="filter"><option value="all">Tous les états</option><option value="todo">À faire</option><option value="done">Visités</option><option value="absent">Absents</option><option value="refused">Refus</option></select>
 <p class="muted" id="count"></p><div id="list"></div><p class="muted" id="empty">Aucune adresse enregistrée.</p>
+  </div>
 </section>
 <section class="panel">
 <h2>Exporter et sauvegarder</h2>
@@ -333,6 +376,26 @@ function persist(){try{localStorage.setItem(KEY,JSON.stringify(records));}catch(
       maxZoom: 18
     });
   }
+  $('listToggle').addEventListener('click', () => {
+  const content = $('addressListContent');
+
+  const opening = content.classList.contains('hidden');
+
+  content.classList.toggle('hidden', !opening);
+
+  $('listToggle').textContent = opening
+    ? 'Masquer les adresses'
+    : 'Afficher les adresses';
+
+  $('listToggle').setAttribute(
+    'aria-expanded',
+    String(opening)
+  );
+
+  if (opening) {
+    $('search').focus({ preventScroll: true });
+  }
+});
 }
 function render(){
  const visited=records.filter(x=>x.status==='done').length;
