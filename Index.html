@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b91c1c">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <title>Suivi des calendriers des pompiers</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      color: #202124;
+      background: #f4f5f7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 18px; }
+    .app { max-width: 900px; margin: auto; width: 100%; min-width: 0; }
+    h1 { font-size: 1.5rem; margin: .2rem 0; }
+    h2 { margin-top: 0; }
+    .sub, .muted { color: #626b75; font-size: .9rem; }
+    .panel {
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 14px;
+      padding: 16px;
+      margin: 14px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat { background: #f2f3f5; border-radius: 10px; padding: 12px; }
+    .stat b { display: block; font-size: 1.5rem; margin-top: 4px; }
+    label { display: block; font-size: .85rem; font-weight: 600; margin: 9px 0 5px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid #c8cdd2;
+      border-radius: 8px;
+      font: inherit;
+      background: white;
+    }
+    button {
+      border: 1px solid #c8cdd2;
+      border-radius: 8px;
+      padding: 10px 13px;
+      background: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .row { display: flex; gap: 9px; flex-wrap: wrap; }
+    .row > * { flex: 1; }
+    .entry { border-top: 1px solid #e4e6e8; padding: 13px 0; }
+    .entry:first-child { border: 0; }
+    .pill {
+      font-size: .78rem;
+      border: 1px solid #ddd;
+      border-radius: 20px;
+      padding: 3px 8px;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+    .actions button { font-size: .82rem; padding: 7px 9px; }
+    #message { min-height: 1.4em; color: #8b2525; font-weight: 500; }
+    .hidden { display: none !important; }
+
+    .tabs { display: flex; gap: 8px; margin: 14px 0; }
+    .tabs button { flex: 1; }
+    .tabs button.active { background: #b91c1c; color: white; border-color: #b91c1c; }
+
+    #mapView { display: block; width: 100%; max-width: 100%; overflow: hidden; }
+    #mapView .panel { width: 100%; max-width: 100%; overflow: hidden; position: relative; }
+    #map {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 450px;
+      max-width: 100%;
+      overflow: hidden;
+      border-radius: 12px;
+      z-index: 0;
+      margin-top: 10px;
+    }
+    .leaflet-container { width: 100%; max-width: 100%; height: 100%; }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+      font-size: .85rem;
+    }
+
+    .list-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .list-heading h2 { margin: 0.2em 0; }
+    #listToggle { white-space: nowrap; }
+
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .panel { padding: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div style="font-size:2rem">🚒</div>
+      <h1>Suivi des calendriers des pompiers</h1>
+      <div class="sub">Gestion individuelle des adresses de distribution</div>
+    </header>
+
+    <nav class="tabs">
+      <button id="homeTab" class="active" type="button">📋 Gestion</button>
+      <button id="mapTab" type="button">🗺️ Carte</button>
+    </nav>
+
+    <!-- VUE GESTION -->
+    <div id="homeView">
+      <section class="panel">
+        <h2>Tableau de bord</h2>
+        <div class="grid">
+          <div class="stat">
+            <label for="targetQty" style="margin-top:0">Objectif calendriers</label>
+            <input id="targetQty" type="number" min="0" step="1" placeholder="Ex. 500">
+            <p id="targetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
+            <div style="width:100%;height:10px;background:#e5e7eb;border-radius:10px;overflow:hidden">
+              <div id="targetBar" style="width:0%;height:100%;background:#16a34a;border-radius:10px;transition:width 0.3s"></div>
+            </div>
+          </div>
+
+          <div class="stat">Adresses enregistrées<b id="total">0</b></div>
+          <div class="stat">Maisons visitées<b id="done">0</b></div>
+          <div class="stat">Progression<b id="progress">0 %</b></div>
+          <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
+          <div class="stat">Dons récoltés<b id="donTotal">0,00 €</b></div>
+          <div class="stat">Absents / à repasser<b id="absent">0</b></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 id="formTitle">Ajouter une adresse</h2>
+        <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
+        <p class="muted" id="gpsMessage">Autorise la géolocalisation lorsque ton navigateur le demande. Vérifie toujours l'adresse trouvée.</p>
+        <p class="muted" id="coords"></p>
+
+        <form id="form">
+          <label for="address">Adresse complète *</label>
+          <input id="address" required placeholder="Ex. 12 rue des Écoles, 22260 Plouëc-du-Trieux">
+
+          <div class="row">
+            <div>
+              <label for="sector">Quartier / village</label>
+              <input id="sector" placeholder="Centre-bourg">
+            </div>
+            <div>
+              <label for="date">Date du passage</label>
+              <input id="date" type="date">
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="status">État du passage</label>
+              <select id="status">
+                <option value="todo">À faire</option>
+                <option value="done">Visité</option>
+                <option value="absent">Absent – à repasser</option>
+                <option value="refused">Refus</option>
+              </select>
+            </div>
+            <div>
+              <label for="qty">Calendriers distribués</label>
+              <input id="qty" type="number" min="0" step="1" value="0">
+            </div>
+          </div>
+
+          <label for="don">Don récolté (€)</label>
+          <input id="don" type="number" min="0" step="0.01" value="0">
+
+          <label for="notes">Observations</label>
+          <textarea id="notes" rows="2" placeholder="À repasser le soir, portail fermé…"></textarea>
+
+          <div class="row" style="margin-top:12px">
+            <button class="primary" id="submitBtn" type="submit">Ajouter l'adresse</button>
+            <button id="cancelBtn" class="hidden" type="button">Annuler la modification</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" id="addressPanel">
+        <div class="list-heading">
+          <h2>Répertoire des adresses</h2>
+          <button id="listToggle" class="primary" type="button" aria-expanded="false" aria-controls="addressListContent">
+            Afficher les adresses
+          </button>
+        </div>
+
+        <div id="addressListContent" class="hidden">
+          <label for="search">Rechercher</label>
+          <input id="search" placeholder="Adresse, quartier, observation…">
+
+          <label for="filter">Filtrer par état</label>
+          <select id="filter">
+            <option value="all">Tous les états</option>
+            <option value="todo">À faire</option>
+            <option value="done">Visités</option>
+            <option value="absent">Absents</option>
+            <option value="refused">Refus</option>
+          </select>
+
+          <p class="muted" id="count"></p>
+          <div id="list"></div>
+          <p class="muted hidden" id="empty">Aucune adresse enregistrée.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Exporter et sauvegarder</h2>
+        <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
+        <div class="row">
+          <button class="primary" id="csvBtn" type="button">Exporter en CSV</button>
+          <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
+        </div>
+        <label for="restore">Restaurer une sauvegarde JSON</label>
+        <input id="restore" type="file" accept=".json,application/json">
+        <p class="muted">Les données sont enregistrées dans le stockage local de ce navigateur. Exporte régulièrement une sauvegarde et conserve-la ailleurs.</p>
+        <button id="clearBtn" type="button">Effacer toutes les données</button>
+      </section>
+
+      <p id="message" role="status" aria-live="polite"></p>
+      <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
+    </div>
+
+    <!-- VUE CARTE (Désormais bien imbriquée dans .app et contenant la section) -->
+    <div id="mapView" class="hidden">
+      <section class="panel">
+        <h2>Carte des distributions</h2>
+
+        <label for="mapFilter">Filtrer par état</label>
+        <select id="mapFilter">
+          <option value="all">Tous les états</option>
+          <option value="todo">À faire</option>
+          <option value="done">Visités</option>
+          <option value="absent">Absents</option>
+          <option value="refused">Refus</option>
+        </select>
+
+        <p id="mapStats" class="muted"></p>
+        <div id="map"></div>
+
+        <div class="map-legend">
+          <span>🟢 Visité</span>
+          <span>🟠 À faire</span>
+          <span>🔴 Absent</span>
+          <span>⚫ Refus</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = id => document.getElementById(id);
+      const KEY = 'calendriers_pompiers_commune_v1';
+      const labels = {
+        todo: 'À faire',
+        done: 'Visité',
+        absent: 'Absent – à repasser',
+        refused: 'Refus'
+      };
+      const mapColors = {
+        done: '#16a34a',
+        todo: '#f59e0b',
+        absent: '#dc2626',
+        refused: '#6b7280'
+      };
+
+      let records = [];
+      let editing = null;
+      let lastGPS = null;
+
+      // Initialisation de la carte Leaflet
+      const map = L.map('map').setView([48.6876372, -3.1784374], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+      const mapMarkers = L.featureGroup().addTo(map);
+
+      const today = () => {
+        const d = new Date();
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      };
+
+      const money = n => Number(n || 0).toLocaleString('fr-FR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + ' €';
+
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[c]));
+
+      const say = t => { $('message').textContent = t; };
+
+      function persist() {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(records));
+        } catch (e) {
+          say("Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.");
+        }
+      }
+
+      // Géocodage direct (texte -> coordonnées) si l'adresse est saisie manuellement
+      async function geocodeAddress(query) {
+        try {
+          const url = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=1`;
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (data.features && data.features.length > 0) {
+            const [lon, lat] = data.features[0].geometry.coordinates;
+            return { lat, lon };
+          }
+        } catch (e) {
+          console.warn('Géocodage manuel ignoré :', e);
+        }
+        return null;
+      }
+
+      function renderMap() {
+        mapMarkers.clearLayers();
+        const filter = $('mapFilter').value;
+
+        const visibleRecords = records.filter(record => {
+          if (filter !== 'all' && record.status !== filter) return false;
+          const lat = Number(record.lat);
+          const lon = Number(record.lon);
+          return Number.isFinite(lat) &&
+            Number.isFinite(lon) &&
+            Math.abs(lat) <= 90 &&
+            Math.abs(lon) <= 180 &&
+            !(lat === 0 && lon === 0);
+        });
+
+        visibleRecords.forEach(record => {
+          const color = mapColors[record.status] || '#6b7280';
+          const marker = L.circleMarker([Number(record.lat), Number(record.lon)], {
+            radius: 9,
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.9,
+            weight: 2
+          });
+
+          const popup = document.createElement('div');
+          const title = document.createElement('strong');
+          title.textContent = record.addr || 'Adresse inconnue';
+          popup.appendChild(title);
+
+          const details = document.createElement('p');
+          details.textContent =
+            'Statut : ' + (labels[record.status] || 'Inconnu') +
+            '\nCalendriers : ' + Number(record.qty || 0) +
+            '\nDon : ' + money(record.don);
+          details.style.whiteSpace = 'pre-line';
+          popup.appendChild(details);
+
+          if (record.sector) {
+            const sector = document.createElement('p');
+            sector.textContent = 'Secteur : ' + record.sector;
+            popup.appendChild(sector);
+          }
+
+          marker.bindPopup(popup);
+          mapMarkers.addLayer(marker);
+        });
+
+        const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
+        $('mapStats').textContent =
+          `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s)`;
+
+        if (!$('mapView').classList.contains('hidden') && mapMarkers.getLayers().length > 0) {
+          map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
+        }
+      }
+
+      function render() {
+        const visited = records.filter(x => x.status === 'done').length;
+        $('total').textContent = records.length;
+        $('done').textContent = visited;
+        $('progress').textContent = (records.length ? Math.round(visited / records.length * 100) : 0) + ' %';
+
+        const distributed = records.reduce((a, x) => a + Number(x.qty || 0), 0);
+        $('qtyTotal').textContent = distributed;
+
+        const target = Number(localStorage.getItem('calendriers_objectif') || 0);
+        const percent = target > 0 ? Math.min(100, Math.round(distributed / target * 100)) : 0;
+
+        $('targetQty').value = target || '';
+        $('targetProgress').textContent = `${distributed} / ${target} (${percent} %)`;
+        $('targetBar').style.width = percent + '%';
+
+        $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
+        $('absent').textContent = records.filter(x => x.status === 'absent').length;
+
+        const q = $('search').value.toLocaleLowerCase('fr');
+        const f = $('filter').value;
+
+        const rows = records
+          .filter(x =>
+            (x.addr + ' ' + x.sector + ' ' + x.notes).toLocaleLowerCase('fr').includes(q) &&
+            (f === 'all' || x.status === f)
+          )
+          .sort((a, b) =>
+            (a.sector || '').localeCompare(b.sector || '', 'fr') ||
+            a.addr.localeCompare(b.addr, 'fr')
+          );
+
+        $('count').textContent = rows.length + ' résultat(s)';
+        $('empty').classList.toggle('hidden', rows.length > 0);
+
+        $('list').innerHTML = rows.map(x => `
+          <article class="entry">
+            <div class="row" style="align-items:center">
+              <strong>${esc(x.addr)}</strong>
+              <span class="pill">${esc(labels[x.status])}</span>
+            </div>
+            <p class="muted">
+              ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')} ${x.lat ? '· 📍 GPS' : ''}
+            </p>
+            <p class="muted">
+              ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
+            </p>
+            ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
+            <div class="actions">
+              <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
+              <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
+              <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
+              <button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>
+            </div>
+          </article>
+        `).join('');
+
+        renderMap();
+      }
+
+      function resetForm() {
+        editing = null;
+        lastGPS = null;
+        $('form').reset();
+        $('date').value = today();
+        $('qty').value = 0;
+        $('don').value = 0;
+        $('formTitle').textContent = 'Ajouter une adresse';
+        $('submitBtn').textContent = "Ajouter l'adresse";
+        $('cancelBtn').classList.add('hidden');
+        $('coords').textContent = '';
+      }
+
+      function download(content, type, name) {
+        const url = URL.createObjectURL(new Blob([content], { type }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      // Événements de navigation et filtres
+      $('listToggle').addEventListener('click', () => {
+        const content = $('addressListContent');
+        const opening = content.classList.contains('hidden');
+        content.classList.toggle('hidden', !opening);
+        $('listToggle').textContent = opening ? 'Masquer les adresses' : 'Afficher les adresses';
+        $('listToggle').setAttribute('aria-expanded', String(opening));
+        if (opening) $('search').focus({ preventScroll: true });
+      });
+
+      $('homeTab').addEventListener('click', () => {
+        $('homeView').classList.remove('hidden');
+        $('mapView').classList.add('hidden');
+        $('homeTab').classList.add('active');
+        $('mapTab').classList.remove('active');
+      });
+
+      $('mapTab').addEventListener('click', () => {
+        $('homeView').classList.add('hidden');
+        $('mapView').classList.remove('hidden');
+        $('homeTab').classList.remove('active');
+        $('mapTab').classList.add('active');
+        requestAnimationFrame(() => {
+          map.invalidateSize(true);
+          renderMap();
+        });
+      });
+
+      $('mapFilter').addEventListener('change', renderMap);
+
+      $('targetQty').addEventListener('change', () => {
+        const value = Math.max(0, Number($('targetQty').value) || 0);
+        localStorage.setItem('calendriers_objectif', value);
+        render();
+      });
+
+      // Géolocalisation GPS
+      $('gpsBtn').addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          $('gpsMessage').textContent = 'La géolocalisation n’est pas disponible dans ce navigateur.';
+          return;
+        }
+        $('gpsBtn').disabled = true;
+        $('gpsMessage').textContent = 'Recherche de la position GPS…';
+
+        navigator.geolocation.getCurrentPosition(async p => {
+          const { latitude: lat, longitude: lon, accuracy } = p.coords;
+          lastGPS = { lat, lon };
+          $('coords').textContent = `Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
+          $('gpsMessage').textContent = 'Position obtenue. Recherche de l’adresse postale…';
+
+          try {
+            const ignUrl = `https://data.geopf.fr/geocodage/reverse?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}&index=address&limit=5`;
+            const ignResponse = await fetch(ignUrl);
+            if (!ignResponse.ok) throw Error('IGN indisponible');
+
+            const ignData = await ignResponse.json();
+            const candidates = (ignData.features || [])
+              .filter(f => f.properties?.type === 'housenumber')
+              .sort((a, b) => (a.properties.distance ?? Infinity) - (b.properties.distance ?? Infinity));
+
+            let address = '';
+            let city = '';
+
+            if (candidates.length) {
+              const prop = candidates[0].properties;
+              address = prop.label || prop.name;
+              city = prop.city || '';
+              $('gpsMessage').textContent = `Adresse la plus proche trouvée à ${Math.round(prop.distance)} m : vérifie-la avant de l’enregistrer.`;
+            } else {
+              const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=jsonv2&addressdetails=1&accept-language=fr&zoom=18`;
+              const response = await fetch(url);
+              if (!response.ok) throw Error('Service indisponible');
+
+              const d = await response.json();
+              const a = d.address || {};
+              const number = a.house_number || '';
+              const road = a.road || a.residential || a.pedestrian || a.footway || a.path || a.track || a.service || a.living_street || a.unclassified || '';
+              const street = [number, road].filter(Boolean).join(' ');
+              city = a.city || a.town || a.village || a.municipality || a.hamlet || '';
+              address = [street, a.postcode, city, a.state].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+
+              if (!address) throw Error('Adresse introuvable');
+              $('gpsMessage').textContent = 'Adresse trouvée par OpenStreetMap : vérifie-la avant de l’enregistrer.';
+            }
+
+            if (!address) throw Error('Adresse introuvable');
+            $('address').value = address;
+            if (!$('sector').value) $('sector').value = city;
+
+            if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr'))) {
+              $('gpsMessage').textContent = '⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.';
+            }
+          } catch (e) {
+            $('gpsMessage').textContent = 'Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
+          }
+          $('gpsBtn').disabled = false;
+        }, e => {
+          $('gpsMessage').textContent = e.code === 1
+            ? 'Autorisation refusée : active la localisation dans les réglages.'
+            : 'Position GPS indisponible ou délai dépassé.';
+          $('gpsBtn').disabled = false;
+        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      });
+
+      // Soumission du formulaire
+      $('form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const addr = $('address').value.trim();
+        if (!addr) return;
+
+        const duplicate = records.find(x => x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') && x.id !== editing);
+        if (duplicate && !confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?')) return;
+
+        const old = records.find(x => x.id === editing);
+        let lat = lastGPS?.lat ?? old?.lat ?? null;
+        let lon = lastGPS?.lon ?? old?.lon ?? null;
+
+        // Si aucune coordonnée GPS n'est attachée (saisie manuelle), tentative de géocodage via IGN
+        if (lat === null || lon === null) {
+          $('submitBtn').disabled = true;
+          const query = [addr, $('sector').value.trim()].filter(Boolean).join(', ');
+          const geo = await geocodeAddress(query);
+          if (geo) {
+            lat = geo.lat;
+            lon = geo.lon;
+          }
+          $('submitBtn').disabled = false;
+        }
+
+        const item = {
+          id: editing || 'a' + Date.now() + Math.random().toString(36).slice(2),
+          addr,
+          sector: $('sector').value.trim(),
+          date: $('date').value,
+          status: $('status').value,
+          qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
+          don: Math.max(0, Number($('don').value) || 0),
+          notes: $('notes').value.trim(),
+          lat,
+          lon
+        };
+
+        if (editing) {
+          records = records.map(x => x.id === editing ? item : x);
+        } else {
+          records.push(item);
+        }
+
+        persist();
+        resetForm();
+        render();
+        say('Adresse enregistrée.');
+      });
+
+      $('cancelBtn').addEventListener('click', resetForm);
+
+      // Actions sur la liste des adresses
+      $('list').addEventListener('click', e => {
+        const b = e.target.closest('button[data-action]');
+        if (!b) return;
+        const x = records.find(v => v.id === b.dataset.id);
+        if (!x) return;
+
+        if (b.dataset.action === 'edit') {
+          editing = x.id;
+          $('address').value = x.addr;
+          $('sector').value = x.sector;
+          $('date').value = x.date;
+          $('status').value = x.status;
+          $('qty').value = x.qty;
+          $('don').value = x.don;
+          $('notes').value = x.notes;
+          $('formTitle').textContent = 'Modifier une adresse';
+          $('submitBtn').textContent = 'Enregistrer les modifications';
+          $('cancelBtn').classList.remove('hidden');
+          $('formTitle').scrollIntoView({ behavior: 'smooth' });
+        } else if (b.dataset.action === 'done' || b.dataset.action === 'absent') {
+          x.status = b.dataset.action;
+          if (x.status === 'done' && !x.date) x.date = today();
+          persist();
+          render();
+        } else if (b.dataset.action === 'delete' && confirm('Supprimer cette adresse ?')) {
+          records = records.filter(v => v.id !== x.id);
+          persist();
+          render();
+        }
+      });
+
+      $('search').addEventListener('input', render);
+      $('filter').addEventListener('change', render);
+
+      // Export CSV
+      $('csvBtn').addEventListener('click', () => {
+        const rows = [
+          ['Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
+          ...records.map(x => [x.addr, x.sector, x.date, labels[x.status], x.qty, x.don, x.notes, x.lat ?? '', x.lon ?? ''])
+        ];
+        const csv = rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+        download('\ufeff' + csv, 'text/csv;charset=utf-8', 'suivi_calendriers_pompiers.csv');
+      });
+
+      // Export JSON
+      $('jsonBtn').addEventListener('click', () => {
+        download(JSON.stringify(records, null, 2), 'application/json', 'sauvegarde_calendriers_pompiers.json');
+      });
+
+      // Import JSON
+      $('restore').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) {
+          say('Aucun fichier sélectionné.');
+          return;
+        }
+        say('Lecture du fichier : ' + file.name);
+        try {
+          const content = await file.text();
+          const data = JSON.parse(content);
+          const imported = Array.isArray(data)
+            ? data
+            : Array.isArray(data.records)
+              ? data.records
+              : Array.isArray(data.data)
+                ? data.data
+                : null;
+
+          if (!imported) throw new Error('Le fichier ne contient pas de liste de fiches reconnue.');
+          if (!imported.every(x => x && typeof x.addr === 'string')) {
+            throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
+          }
+
+          if (!confirm(`Remplacer les données actuelles par ${imported.length} fiches ?`)) {
+            say('Import annulé.');
+            return;
+          }
+
+          records = imported;
+          persist();
+          resetForm();
+          render();
+          say(imported.length + ' adresse(s) importée(s) avec succès.');
+        } catch (err) {
+          say('Erreur lors de l’import : ' + err.message);
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      // Réinitialisation complète
+      $('clearBtn').addEventListener('click', () => {
+        if (confirm('Supprimer toutes les adresses ?') && confirm('Confirmer définitivement cette suppression ?')) {
+          records = [];
+          persist();
+          resetForm();
+          render();
+          say('Toutes les fiches ont été supprimées.');
+        }
+      });
+
+      // Chargement initial
+      $('date').value = today();
+      try {
+        const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+        if (Array.isArray(saved)) records = saved;
+      } catch (e) {
+        say('Les données locales n’ont pas pu être lues.');
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>
