@@ -146,50 +146,7 @@ button:disabled{opacity:.55;cursor:wait}
 
 </div>
 </section>
- <div class="stat">
-  <label for="targetQty">Objectif de calendriers à distribuer</label>
 
-  <input
-    id="targetQty"
-    type="number"
-    min="0"
-    step="1"
-    value="0"
-    placeholder="Ex. 500"
-    style="width:100%; box-sizing:border-box; margin-top:8px;"
-  >
-
-  <p id="targetProgress" class="muted">
-    0 / 0 calendriers distribués (0 %)
-  </p>
-
-  <div style="
-    width:100%;
-    height:12px;
-    background:#e5e7eb;
-    border-radius:10px;
-    overflow:hidden;
-    margin-top:8px;
-  ">
-    <div
-      id="targetBar"
-      style="
-        width:0%;
-        height:100%;
-        background:#16a34a;
-        border-radius:10px;
-        transition:width 0.3s;
-      "
-    ></div>
-  </div>
-</div>
-<div class="stat">Adresses enregistrées<b id="total">0</b></div>
-<div class="stat">Maisons visitées<b id="done">0</b></div>
-<div class="stat">Progression<b id="progress">0 %</b></div>
-<div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
-<div class="stat">Dons récoltés<b id="donTotal">0 €</b></div>
-<div class="stat">Absents / à repasser<b id="absent">0</b></div>
-</div></section>
 <section class="panel">
 <h2 id="formTitle">Ajouter une adresse</h2>
 <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
@@ -280,20 +237,11 @@ button:disabled{opacity:.55;cursor:wait}
  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 // Initialisation de la carte
+<script>
 const map = L.map('map').setView(
   [48.6876372, -3.1784374], 15
 );
 
-const mapMarkers = L.featureGroup().addTo(map);
-
-const mapColors = {
-  done: '#16a34a',
-  todo: '#f59e0b',
-  absent: '#dc2626',
-  refused: '#6b7280'
-};
-</script>
-<script>
 L.tileLayer(
   'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   {
@@ -309,6 +257,7 @@ const mapColors = {
   absent: '#dc2626',
   refused: '#6b7280'
 };
+</script>
 </script>
 <script>
 (()=>{
@@ -400,55 +349,86 @@ function persist(){try{localStorage.setItem(KEY,JSON.stringify(records));}catch(
       maxZoom: 18
     });
   }
-  $('listToggle').addEventListener('click', () => {
-  const content = $('addressListContent');
-
-  const opening = content.classList.contains('hidden');
-
-  content.classList.toggle('hidden', !opening);
-
-  $('listToggle').textContent = opening
-    ? 'Masquer les adresses'
-    : 'Afficher les adresses';
-
-  $('listToggle').setAttribute(
-    'aria-expanded',
-    String(opening)
-  );
-
-  if (opening) {
-    $('search').focus({ preventScroll: true });
-  }
-});
 }
-function render(){
- const visited=records.filter(x=>x.status==='done').length;
- $('total').textContent=records.length;$('done').textContent=visited;
- $('progress').textContent=(records.length?Math.round(visited/records.length*100):0)+' %';
- $('qtyTotal').textContent=records.reduce((a,x)=>a+Number(x.qty||0),0);
- const target=Number(localStorage.getItem('calendriers_objectif')||0);
-const distributed=records.reduce((a,x)=>a+Number(x.qty||0),0);
-const percent=target>0?Math.min(100,Math.round(distributed/target*100)):0;
+function render() {
+  const visited = records.filter(x => x.status === 'done').length;
 
-$('targetQty').value=target||'';
-$('targetProgress').textContent=distributed+' / '+target+' calendriers distribués ('+percent+' %)';
-$('targetBar').style.width=percent+'%';
- $('donTotal').textContent=money(records.reduce((a,x)=>a+Number(x.don||0),0));
- $('absent').textContent=records.filter(x=>x.status==='absent').length;
- const q=$('search').value.toLocaleLowerCase('fr'),f=$('filter').value;
- const rows=records.filter(x=>(x.addr+' '+x.sector+' '+x.notes).toLocaleLowerCase('fr').includes(q)&&(f==='all'||x.status===f)).sort((a,b)=>(a.sector||'').localeCompare(b.sector||'','fr')||a.addr.localeCompare(b.addr,'fr'));
- $('count').textContent=rows.length+' résultat(s)';$('empty').classList.toggle('hidden',rows.length>0);
- $('list').innerHTML=rows.map(x=>`<article class="entry">
- <div class="row" style="align-items:center"><strong>${esc(x.addr)}</strong><span class="pill">${esc(labels[x.status])}</span></div>
- <p class="muted">${esc(x.sector||'Sans secteur')} · ${esc(x.date||'Date non renseignée')}</p>
- <p class="muted">${Number(x.qty||0)} calendrier(s) · ${money(x.don)}</p>
- ${x.notes?`<p class="muted">${esc(x.notes)}</p>`:''}
- <div class="actions"><button data-action="edit" data-id="${esc(x.id)}">Modifier</button><button data-action="done" data-id="${esc(x.id)}">✓ Visité</button><button data-action="absent" data-id="${esc(x.id)}">Absent</button><button data-action="delete" data-id="${esc(x.id)}">Supprimer</button></div></article>`).join('');
- rendermap();
- 
- $('listToggle').addEventListener('click', () => {
+  $('total').textContent = records.length;
+  $('done').textContent = visited;
+
+  $('progress').textContent =
+    (records.length ? Math.round(visited / records.length * 100) : 0) + ' %';
+
+  $('qtyTotal').textContent =
+    records.reduce((a, x) => a + Number(x.qty || 0), 0);
+
+  const target = Number(localStorage.getItem('calendriers_objectif') || 0);
+  const distributed = records.reduce((a, x) => a + Number(x.qty || 0), 0);
+  const percent = target > 0
+    ? Math.min(100, Math.round(distributed / target * 100))
+    : 0;
+
+  $('targetQty').value = target || '';
+  $('targetProgress').textContent =
+    distributed + ' / ' + target + ' calendriers distribués (' + percent + ' %)';
+
+  $('targetBar').style.width = percent + '%';
+
+  $('donTotal').textContent =
+    money(records.reduce((a, x) => a + Number(x.don || 0), 0));
+
+  $('absent').textContent =
+    records.filter(x => x.status === 'absent').length;
+
+  const q = $('search').value.toLocaleLowerCase('fr');
+  const f = $('filter').value;
+
+  const rows = records
+    .filter(x =>
+      (x.addr + ' ' + x.sector + ' ' + x.notes)
+        .toLocaleLowerCase('fr')
+        .includes(q) &&
+      (f === 'all' || x.status === f)
+    )
+    .sort((a, b) =>
+      (a.sector || '').localeCompare(b.sector || '', 'fr') ||
+      a.addr.localeCompare(b.addr, 'fr')
+    );
+
+  $('count').textContent = rows.length + ' résultat(s)';
+  $('empty').classList.toggle('hidden', rows.length > 0);
+
+  $('list').innerHTML = rows.map(x => `
+    <article class="entry">
+      <div class="row" style="align-items:center">
+        <strong>${esc(x.addr)}</strong>
+        <span class="pill">${esc(labels[x.status])}</span>
+      </div>
+
+      <p class="muted">
+        ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')}
+      </p>
+
+      <p class="muted">
+        ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
+      </p>
+
+      ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
+
+      <div class="actions">
+        <button data-action="edit" data-id="${esc(x.id)}">Modifier</button>
+        <button data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
+        <button data-action="absent" data-id="${esc(x.id)}">Absent</button>
+        <button data-action="delete" data-id="${esc(x.id)}">Supprimer</button>
+      </div>
+    </article>
+  `).join('');
+
+  renderMap();
+}
+ // Afficher ou masquer le répertoire
+$('listToggle').addEventListener('click', () => {
   const content = $('addressListContent');
-
   const opening = content.classList.contains('hidden');
 
   content.classList.toggle('hidden', !opening);
@@ -457,29 +437,45 @@ $('targetBar').style.width=percent+'%';
     ? 'Masquer les adresses'
     : 'Afficher les adresses';
 
-  $('listToggle').setAttribute(
-    'aria-expanded',
-    String(opening)
-  );
+  $('listToggle').setAttribute('aria-expanded', String(opening));
 
   if (opening) {
     $('search').focus({ preventScroll: true });
   }
 });
-  renderMap();
 
-  if (mapMarkers.getLayers().length > 0) {
-    map.fitBounds(mapMarkers.getBounds(), {
-      padding: [25, 25],
-      maxZoom: 18
-    });
-  }
+// Navigation entre les onglets
+$('homeTab').addEventListener('click', () => {
+  $('homeView').classList.remove('hidden');
+  $('mapView').classList.add('hidden');
+
+  $('homeTab').classList.add('active');
+  $('mapTab').classList.remove('active');
+});
+
+$('mapTab').addEventListener('click', () => {
+  $('homeView').classList.add('hidden');
+  $('mapView').classList.remove('hidden');
+
+  $('homeTab').classList.remove('active');
+  $('mapTab').classList.add('active');
+
+  requestAnimationFrame(() => {
+    map.invalidateSize(true);
+    renderMap();
+  });
 });
 
 // Filtrage des marqueurs
- $('targetQty').addEventListener('change',()=>{
-  const value=Math.max(0,Number($('targetQty').value)||0);
-  localStorage.setItem('calendriers_objectif',value);
+$('mapFilter').addEventListener('change', renderMap);
+// Filtrage des marqueurs
+$('targetQty').addEventListener('change', () => {
+  const value = Math.max(0, Number($('targetQty').value) || 0);
+
+  localStorage.setItem('calendriers_objectif', value);
+
+  render();
+});
 
 // Afficher ou masquer le répertoire des adresses
 $('listToggle').addEventListener('click', () => {
