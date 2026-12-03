@@ -49,6 +49,30 @@
       padding: 5px 10px;
       font-size: .84rem;
     }
+    .sector-summary-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .sector-card {
+      border: 1px solid #e5e7eb;
+      background: #fafafa;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .sector-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .sector-metrics {
+      font-size: .88rem;
+      color: #374151;
+      line-height: 1.45;
+    }
     label { display: block; font-size: .85rem; font-weight: 600; margin: 9px 0 5px; }
     input, select, textarea {
       width: 100%;
@@ -170,6 +194,9 @@
     }
     .profile-item:first-child { border-top: 0; }
 
+    @media (max-width: 640px) {
+      .sector-summary-list { grid-template-columns: 1fr; }
+    }
     @media (max-width: 560px) {
       body { padding: 10px; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -182,7 +209,7 @@
     <header>
       <div style="font-size:2rem">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-      <div class="sub">Mode test local avec rôles (Admin / Utilisateur normal) + compteur global</div>
+      <div class="sub">Mode test local avec rôles, secteurs de tournées et compteur global</div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION LOCAL -->
@@ -272,6 +299,28 @@
           </div>
 
           <div id="globalBreakdown" class="breakdown"></div>
+
+          <h3>Récapitulatif global par secteur (tous pompiers sur cet appareil)</h3>
+          <p class="muted">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
+          <div id="sectorSummary" class="sector-summary-list"></div>
+        </section>
+
+        <!-- GESTION DES SECTEURS DE TOURNÉES -->
+        <section class="panel">
+          <h2>Secteurs de tournées</h2>
+          <p class="muted">Ajoutez un secteur (quartier, village, zone) pour le retrouver facilement lors de l'ajout d'adresses et dans le récapitulatif global.</p>
+
+          <form id="sectorForm" class="row" style="align-items:flex-end">
+            <div>
+              <label for="newSectorName">Nouveau secteur</label>
+              <input id="newSectorName" placeholder="Ex. Nord-Bourg, Saint-Jean, Zone Est…">
+            </div>
+            <div style="flex:0 0 auto">
+              <button class="primary" type="submit">Ajouter le secteur</button>
+            </div>
+          </form>
+
+          <div id="sectorsChips" class="breakdown"></div>
         </section>
 
         <section class="panel">
@@ -286,8 +335,9 @@
 
             <div class="row">
               <div>
-                <label for="sector">Quartier / village</label>
-                <input id="sector" placeholder="Centre-bourg">
+                <label for="sector">Secteur / quartier / village</label>
+                <input id="sector" list="sectorsDatalist" placeholder="Choisir ou saisir un secteur">
+                <datalist id="sectorsDatalist"></datalist>
               </div>
               <div>
                 <label for="date">Date du passage</label>
@@ -334,16 +384,26 @@
 
           <div id="addressListContent" class="hidden">
             <label for="search">Rechercher</label>
-            <input id="search" placeholder="Adresse, quartier, observation…">
+            <input id="search" placeholder="Adresse, secteur, observation…">
 
-            <label for="filter">Filtrer par état</label>
-            <select id="filter">
-              <option value="all">Tous les états</option>
-              <option value="todo">À faire</option>
-              <option value="done">Visités</option>
-              <option value="absent">Absents</option>
-              <option value="refused">Refus</option>
-            </select>
+            <div class="row">
+              <div>
+                <label for="filter">Filtrer par état</label>
+                <select id="filter">
+                  <option value="all">Tous les états</option>
+                  <option value="todo">À faire</option>
+                  <option value="done">Visités</option>
+                  <option value="absent">Absents</option>
+                  <option value="refused">Refus</option>
+                </select>
+              </div>
+              <div>
+                <label for="sectorFilter">Filtrer par secteur</label>
+                <select id="sectorFilter">
+                  <option value="all">Tous les secteurs</option>
+                </select>
+              </div>
+            </div>
 
             <p class="muted" id="count"></p>
             <div id="list"></div>
@@ -414,14 +474,24 @@
         <section class="panel">
           <h2>Carte des distributions</h2>
 
-          <label for="mapFilter">Filtrer par état</label>
-          <select id="mapFilter">
-            <option value="all">Tous les états</option>
-            <option value="todo">À faire</option>
-            <option value="done">Visités</option>
-            <option value="absent">Absents</option>
-            <option value="refused">Refus</option>
-          </select>
+          <div class="row">
+            <div>
+              <label for="mapFilter">Filtrer par état</label>
+              <select id="mapFilter">
+                <option value="all">Tous les états</option>
+                <option value="todo">À faire</option>
+                <option value="done">Visités</option>
+                <option value="absent">Absents</option>
+                <option value="refused">Refus</option>
+              </select>
+            </div>
+            <div>
+              <label for="mapSectorFilter">Filtrer par secteur</label>
+              <select id="mapSectorFilter">
+                <option value="all">Tous les secteurs</option>
+              </select>
+            </div>
+          </div>
 
           <p id="mapStats" class="muted"></p>
           <div id="map"></div>
@@ -449,12 +519,15 @@
       const USERS_KEY = 'calendriers_pompiers_users_v2';
       const SESSION_KEY = 'calendriers_pompiers_session_v2';
       const GLOBAL_TARGET_KEY = 'calendriers_pompiers_global_target_v1';
+      const SECTORS_KEY = 'calendriers_pompiers_sectors_v1';
 
       const DEFAULT_USERS = [
         { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin' },
         { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user' },
         { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user' }
       ];
+
+      const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
 
       const roleLabels = {
         admin: 'Admin',
@@ -475,6 +548,7 @@
       };
 
       let users = [];
+      let sectors = [];
       let currentUser = null;
       let records = [];
       let editing = null;
@@ -533,794 +607,4 @@
           if (Array.isArray(parsed) && parsed.length > 0) {
             users = parsed.map(u => ({
               ...u,
-              role: u.role === 'admin' ? 'admin' : 'user'
-            }));
-            return;
-          }
-        } catch (e) {
-          console.warn('Lecture profils impossible :', e);
-        }
-        users = [...DEFAULT_USERS];
-        try {
-          localStorage.setItem(USERS_KEY, JSON.stringify(users));
-        } catch (e) {
-          console.warn('Écriture profils impossible :', e);
-        }
-      }
-
-      function saveUsers() {
-        try {
-          localStorage.setItem(USERS_KEY, JSON.stringify(users));
-        } catch (e) {
-          say('Impossible d’enregistrer les profils.');
-        }
-      }
-
-      function migrateLegacyDataIfNeeded(user) {
-        const key = recordsKeyForUser(user.id);
-        if (localStorage.getItem(key) !== null) return;
-
-        try {
-          const oldRaw = localStorage.getItem(LEGACY_KEY);
-          if (oldRaw) {
-            const oldList = JSON.parse(oldRaw);
-            if (Array.isArray(oldList) && oldList.length > 0) {
-              const migrated = oldList.map(item => ({
-                ...item,
-                pompierId: item.pompierId || user.id,
-                pompierNom: item.pompierNom || user.name
-              }));
-              localStorage.setItem(key, JSON.stringify(migrated));
-            }
-          }
-          const oldTarget = localStorage.getItem(LEGACY_TARGET_KEY);
-          if (oldTarget !== null && localStorage.getItem(targetKeyForUser(user.id)) === null) {
-            localStorage.setItem(targetKeyForUser(user.id), oldTarget);
-          }
-        } catch (e) {
-          console.warn('Migration ignorée :', e);
-        }
-      }
-
-      function loadUserSessionData(user) {
-        migrateLegacyDataIfNeeded(user);
-        try {
-          const saved = JSON.parse(localStorage.getItem(recordsKeyForUser(user.id)) || '[]');
-          records = Array.isArray(saved) ? saved : [];
-        } catch (e) {
-          records = [];
-          say('Les données locales de ce profil n’ont pas pu être lues.');
-        }
-      }
-
-      function persist() {
-        if (!currentUser) return;
-        try {
-          localStorage.setItem(recordsKeyForUser(currentUser.id), JSON.stringify(records));
-        } catch (e) {
-          say('Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.');
-        }
-      }
-
-      function applyRolePermissions() {
-        const admin = isAdmin();
-
-        const badge = $('currentRoleBadge');
-        badge.textContent = roleLabels[currentUser?.role || 'user'];
-        badge.className = 'role-badge ' + (admin ? 'role-admin' : 'role-user');
-
-        document.querySelectorAll('.admin-only').forEach(el => {
-          el.classList.toggle('hidden', !admin);
-        });
-
-        $('restrictedInfo').classList.toggle('hidden', admin);
-        $('globalTargetQty').readOnly = !admin;
-        $('globalTargetQty').title = admin ? '' : 'Réservé au rôle Admin';
-      }
-
-      function renderProfilesAdminList() {
-        if (!isAdmin()) return;
-
-        $('profilesList').innerHTML = users.map(u => {
-          const isSelf = currentUser && u.id === currentUser.id;
-          return `
-            <div class="profile-item">
-              <div>
-                <strong>${esc(u.name)}</strong> <span class="muted">(${esc(u.id)})</span>
-                <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
-              </div>
-              <div class="actions" style="margin-top:0">
-                <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
-                  ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
-                </button>
-                ${!isSelf ? `<button type="button" data-role-action="delete-user" data-id="${esc(u.id)}">Supprimer profil</button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-
-      function computeGlobalStats() {
-        let totalAddresses = 0;
-        let totalDone = 0;
-        let totalAbsent = 0;
-        let totalQty = 0;
-        let totalDon = 0;
-
-        const perUser = users.map(u => {
-          let list = [];
-          if (currentUser && u.id === currentUser.id) {
-            list = records;
-          } else {
-            try {
-              const parsed = JSON.parse(localStorage.getItem(recordsKeyForUser(u.id)) || '[]');
-              if (Array.isArray(parsed)) list = parsed;
-            } catch (e) {
-              list = [];
-            }
-          }
-
-          const qty = list.reduce((s, x) => s + Number(x.qty || 0), 0);
-          const don = list.reduce((s, x) => s + Number(x.don || 0), 0);
-          const done = list.filter(x => x.status === 'done').length;
-          const absent = list.filter(x => x.status === 'absent').length;
-
-          totalAddresses += list.length;
-          totalDone += done;
-          totalAbsent += absent;
-          totalQty += qty;
-          totalDon += don;
-
-          return {
-            id: u.id,
-            name: u.name,
-            addresses: list.length,
-            done,
-            absent,
-            qty,
-            don
-          };
-        });
-
-        return {
-          totalAddresses,
-          totalDone,
-          totalAbsent,
-          totalQty,
-          totalDon,
-          perUser
-        };
-      }
-
-      function showAuthScreen() {
-        currentUser = null;
-        records = [];
-        editing = null;
-        lastGPS = null;
-        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
-        $('mainApp').classList.add('hidden');
-        $('authView').classList.remove('hidden');
-        $('loginPin').value = '';
-        sayAuth('');
-      }
-
-      function activateUserSession(user) {
-        currentUser = user;
-        try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
-        $('currentUserLabel').textContent = `${user.name} (${user.id})`;
-        $('sessionUserName').textContent = user.name;
-        applyRolePermissions();
-        loadUserSessionData(user);
-        resetForm();
-        render();
-        initMapIfNeeded();
-        if (map) {
-          requestAnimationFrame(() => map.invalidateSize(true));
-        }
-      }
-
-      async function geocodeAddress(query) {
-        try {
-          const url = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=1`;
-          const res = await fetch(url);
-          if (!res.ok) return null;
-          const data = await res.json();
-          if (data.features && data.features.length > 0) {
-            const [lon, lat] = data.features[0].geometry.coordinates;
-            return { lat, lon };
-          }
-        } catch (e) {
-          console.warn('Géocodage manuel ignoré :', e);
-        }
-        return null;
-      }
-
-      function renderMap() {
-        initMapIfNeeded();
-        if (!map || !mapMarkers) return;
-
-        mapMarkers.clearLayers();
-        const filter = $('mapFilter').value;
-
-        const visibleRecords = records.filter(record => {
-          if (filter !== 'all' && record.status !== filter) return false;
-          const lat = Number(record.lat);
-          const lon = Number(record.lon);
-          return Number.isFinite(lat) &&
-            Number.isFinite(lon) &&
-            Math.abs(lat) <= 90 &&
-            Math.abs(lon) <= 180 &&
-            !(lat === 0 && lon === 0);
-        });
-
-        visibleRecords.forEach(record => {
-          const color = mapColors[record.status] || '#6b7280';
-          const marker = L.circleMarker([Number(record.lat), Number(record.lon)], {
-            radius: 9,
-            color: color,
-            fillColor: color,
-            fillOpacity: 0.9,
-            weight: 2
-          });
-
-          const popup = document.createElement('div');
-          const title = document.createElement('strong');
-          title.textContent = record.addr || 'Adresse inconnue';
-          popup.appendChild(title);
-
-          const details = document.createElement('p');
-          details.textContent =
-            'Statut : ' + (labels[record.status] || 'Inconnu') +
-            '\nCalendriers : ' + Number(record.qty || 0) +
-            '\nDon : ' + money(record.don) +
-            (record.pompierNom ? '\nPompier : ' + record.pompierNom : '');
-          details.style.whiteSpace = 'pre-line';
-          popup.appendChild(details);
-
-          if (record.sector) {
-            const sector = document.createElement('p');
-            sector.textContent = 'Secteur : ' + record.sector;
-            popup.appendChild(sector);
-          }
-
-          marker.bindPopup(popup);
-          mapMarkers.addLayer(marker);
-        });
-
-        const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
-        $('mapStats').textContent =
-          `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s)`;
-
-        if (!$('mapView').classList.contains('hidden') && mapMarkers.getLayers().length > 0) {
-          map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
-        }
-      }
-
-      function render() {
-        if (!currentUser) return;
-
-        const visited = records.filter(x => x.status === 'done').length;
-        $('total').textContent = records.length;
-        $('done').textContent = visited;
-        $('progress').textContent = (records.length ? Math.round(visited / records.length * 100) : 0) + ' %';
-
-        const distributed = records.reduce((a, x) => a + Number(x.qty || 0), 0);
-        $('qtyTotal').textContent = distributed;
-
-        let target = 0;
-        try { target = Number(localStorage.getItem(targetKeyForUser(currentUser.id)) || 0); } catch (_) {}
-        const percent = target > 0 ? Math.min(100, Math.round(distributed / target * 100)) : 0;
-
-        $('targetQty').value = target || '';
-        $('targetProgress').textContent = `${distributed} / ${target} (${percent} %)`;
-        $('targetBar').style.width = percent + '%';
-
-        $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
-        $('absent').textContent = records.filter(x => x.status === 'absent').length;
-
-        const globalStats = computeGlobalStats();
-        let globalTarget = 0;
-        try { globalTarget = Number(localStorage.getItem(GLOBAL_TARGET_KEY) || 0); } catch (_) {}
-        const globalPercent = globalTarget > 0
-          ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
-          : 0;
-
-        $('globalTargetQty').value = globalTarget || '';
-        $('globalTargetProgress').textContent = `${globalStats.totalQty} / ${globalTarget} (${globalPercent} %)`;
-        $('globalTargetBar').style.width = globalPercent + '%';
-        $('globalQtyTotal').textContent = globalStats.totalQty;
-        $('globalDonTotal').textContent = money(globalStats.totalDon);
-        $('globalTotal').textContent = globalStats.totalAddresses;
-        $('globalDone').textContent = globalStats.totalDone;
-        $('globalAbsent').textContent = globalStats.totalAbsent;
-
-        $('globalBreakdown').innerHTML = globalStats.perUser
-          .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong> : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
-          .join('');
-
-        const q = $('search').value.toLocaleLowerCase('fr');
-        const f = $('filter').value;
-
-        const rows = records
-          .filter(x =>
-            (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || '')).toLocaleLowerCase('fr').includes(q) &&
-            (f === 'all' || x.status === f)
-          )
-          .sort((a, b) =>
-            (a.sector || '').localeCompare(b.sector || '', 'fr') ||
-            a.addr.localeCompare(b.addr, 'fr')
-          );
-
-        $('count').textContent = rows.length + ' résultat(s)';
-        $('empty').classList.toggle('hidden', rows.length > 0);
-
-        $('list').innerHTML = rows.map(x => `
-          <article class="entry">
-            <div class="row" style="align-items:center">
-              <strong>${esc(x.addr)}</strong>
-              <span class="pill">${esc(labels[x.status])}</span>
-            </div>
-            <p class="muted">
-              ${esc(x.sector || 'Sans secteur')} · ${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· 📍 GPS' : ''}
-            </p>
-            <p class="muted">
-              ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
-            </p>
-            ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
-            <div class="actions">
-              <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
-              <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
-              <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
-              <button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>
-            </div>
-          </article>
-        `).join('');
-
-        renderProfilesAdminList();
-        renderMap();
-      }
-
-      function resetForm() {
-        editing = null;
-        lastGPS = null;
-        $('form').reset();
-        $('date').value = today();
-        $('qty').value = 0;
-        $('don').value = 0;
-        $('formTitle').textContent = 'Ajouter une adresse';
-        $('submitBtn').textContent = "Ajouter l'adresse";
-        $('cancelBtn').classList.add('hidden');
-        $('coords').textContent = '';
-      }
-
-      function download(content, type, name) {
-        const url = URL.createObjectURL(new Blob([content], { type }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-      }
-
-      $('toggleLoginPin').addEventListener('click', () => {
-        const input = $('loginPin');
-        const isPassword = input.type === 'password';
-        input.type = isPassword ? 'text' : 'password';
-        $('toggleLoginPin').textContent = isPassword ? 'Masquer' : 'Afficher';
-      });
-
-      $('loginForm').addEventListener('submit', e => {
-        e.preventDefault();
-        const idInput = $('loginId').value.trim().toLowerCase();
-        const pinInput = $('loginPin').value.trim();
-
-        if (!idInput || !pinInput) {
-          sayAuth('Veuillez saisir à la fois l’identifiant pompier et le code PIN.', 'error');
-          return;
-        }
-
-        const userMatch = users.find(u => u.id.toLowerCase() === idInput);
-        if (!userMatch) {
-          sayAuth(`Identifiant « ${idInput} » introuvable (test : admin, pompier1 ou pompier2).`, 'error');
-          return;
-        }
-
-        if (String(userMatch.pin) !== pinInput) {
-          sayAuth(`Identifiant reconnu (${userMatch.name}), mais le code PIN est incorrect.`, 'error');
-          return;
-        }
-
-        sayAuth(`Connexion réussie (${userMatch.name})…`, 'ok');
-        try {
-          activateUserSession(userMatch);
-        } catch (err) {
-          sayAuth(`Connexion validée mais alerte affichage : ${err.message}`, 'error');
-        } finally {
-          $('authView').classList.add('hidden');
-          $('mainApp').classList.remove('hidden');
-          sayAuth('', 'ok');
-        }
-      });
-
-      // Création de profil (réservé Admin)
-      $('registerForm').addEventListener('submit', e => {
-        e.preventDefault();
-        if (!isAdmin()) {
-          say('Action réservée aux utilisateurs Admin.');
-          return;
-        }
-
-        const idClean = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-        const nameClean = $('newName').value.trim();
-        const pinClean = $('newPin').value.trim();
-        const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
-
-        if (!idClean) {
-          say('Veuillez saisir un identifiant valide (lettres, chiffres, tirets).');
-          return;
-        }
-        if (!nameClean) {
-          say('Veuillez saisir un nom affiché.');
-          return;
-        }
-        if (pinClean.length < 4) {
-          say('Le code PIN doit contenir au moins 4 caractères.');
-          return;
-        }
-        if (users.some(u => u.id.toLowerCase() === idClean)) {
-          say(`L’identifiant « ${idClean} » existe déjà.`);
-          return;
-        }
-
-        users.push({ id: idClean, name: nameClean, pin: pinClean, role: roleClean });
-        saveUsers();
-        $('registerForm').reset();
-        render();
-        say(`Profil « ${nameClean} » (${roleLabels[roleClean]}) créé.`);
-      });
-
-      // Actions sur la liste des profils (réservé Admin)
-      $('profilesList').addEventListener('click', e => {
-        if (!isAdmin()) return;
-        const btn = e.target.closest('button[data-role-action]');
-        if (!btn) return;
-        const targetUser = users.find(u => u.id === btn.dataset.id);
-        if (!targetUser) return;
-
-        if (btn.dataset.roleAction === 'toggle-role') {
-          targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
-          saveUsers();
-          render();
-          say(`Rôle de ${targetUser.name} mis à jour : ${roleLabels[targetUser.role]}.`);
-        } else if (btn.dataset.roleAction === 'delete-user') {
-          if (targetUser.id === currentUser.id) return;
-          if (!confirm(`Supprimer le profil ${targetUser.name} ?`)) return;
-          users = users.filter(u => u.id !== targetUser.id);
-          saveUsers();
-          render();
-          say(`Profil ${targetUser.name} supprimé.`);
-        }
-      });
-
-      $('logoutBtn').addEventListener('click', showAuthScreen);
-
-      $('listToggle').addEventListener('click', () => {
-        const content = $('addressListContent');
-        const opening = content.classList.contains('hidden');
-        content.classList.toggle('hidden', !opening);
-        $('listToggle').textContent = opening ? 'Masquer les adresses' : 'Afficher les adresses';
-        $('listToggle').setAttribute('aria-expanded', String(opening));
-        if (opening) $('search').focus({ preventScroll: true });
-      });
-
-      $('homeTab').addEventListener('click', () => {
-        $('homeView').classList.remove('hidden');
-        $('mapView').classList.add('hidden');
-        $('homeTab').classList.add('active');
-        $('mapTab').classList.remove('active');
-      });
-
-      $('mapTab').addEventListener('click', () => {
-        $('homeView').classList.add('hidden');
-        $('mapView').classList.remove('hidden');
-        $('homeTab').classList.remove('active');
-        $('mapTab').classList.add('active');
-        initMapIfNeeded();
-        if (map) {
-          requestAnimationFrame(() => {
-            map.invalidateSize(true);
-            renderMap();
-          });
-        }
-      });
-
-      $('mapFilter').addEventListener('change', renderMap);
-
-      $('targetQty').addEventListener('change', () => {
-        if (!currentUser) return;
-        const value = Math.max(0, Number($('targetQty').value) || 0);
-        try { localStorage.setItem(targetKeyForUser(currentUser.id), value); } catch (_) {}
-        render();
-      });
-
-      $('globalTargetQty').addEventListener('change', () => {
-        if (!isAdmin()) {
-          say('Seul un Admin peut modifier l’objectif global.');
-          render();
-          return;
-        }
-        const value = Math.max(0, Number($('globalTargetQty').value) || 0);
-        try { localStorage.setItem(GLOBAL_TARGET_KEY, value); } catch (_) {}
-        render();
-      });
-
-      $('gpsBtn').addEventListener('click', () => {
-        if (!navigator.geolocation) {
-          $('gpsMessage').textContent = 'La géolocalisation n’est pas disponible dans ce navigateur.';
-          return;
-        }
-        $('gpsBtn').disabled = true;
-        $('gpsMessage').textContent = 'Recherche de la position GPS…';
-
-        navigator.geolocation.getCurrentPosition(async p => {
-          const { latitude: lat, longitude: lon, accuracy } = p.coords;
-          lastGPS = { lat, lon };
-          $('coords').textContent = `Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
-          $('gpsMessage').textContent = 'Position obtenue. Recherche de l’adresse postale…';
-
-          try {
-            const ignUrl = `https://data.geopf.fr/geocodage/reverse?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}&index=address&limit=5`;
-            const ignResponse = await fetch(ignUrl);
-            if (!ignResponse.ok) throw Error('IGN indisponible');
-
-            const ignData = await ignResponse.json();
-            const candidates = (ignData.features || [])
-              .filter(f => f.properties?.type === 'housenumber')
-              .sort((a, b) => (a.properties.distance ?? Infinity) - (b.properties.distance ?? Infinity));
-
-            let address = '';
-            let city = '';
-
-            if (candidates.length) {
-              const prop = candidates[0].properties;
-              address = prop.label || prop.name;
-              city = prop.city || '';
-              $('gpsMessage').textContent = `Adresse la plus proche trouvée à ${Math.round(prop.distance)} m : vérifie-la avant de l’enregistrer.`;
-            } else {
-              const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=jsonv2&addressdetails=1&accept-language=fr&zoom=18`;
-              const response = await fetch(url);
-              if (!response.ok) throw Error('Service indisponible');
-
-              const d = await response.json();
-              const a = d.address || {};
-              const number = a.house_number || '';
-              const road = a.road || a.residential || a.pedestrian || a.footway || a.path || a.track || a.service || a.living_street || a.unclassified || '';
-              const street = [number, road].filter(Boolean).join(' ');
-              city = a.city || a.town || a.village || a.municipality || a.hamlet || '';
-              address = [street, a.postcode, city, a.state].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
-
-              if (!address) throw Error('Adresse introuvable');
-              $('gpsMessage').textContent = 'Adresse trouvée par OpenStreetMap : vérifie-la avant de l’enregistrer.';
-            }
-
-            if (!address) throw Error('Adresse introuvable');
-            $('address').value = address;
-            if (!$('sector').value) $('sector').value = city;
-
-            if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr'))) {
-              $('gpsMessage').textContent = '⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.';
-            }
-          } catch (e) {
-            $('gpsMessage').textContent = 'Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
-          }
-          $('gpsBtn').disabled = false;
-        }, e => {
-          $('gpsMessage').textContent = e.code === 1
-            ? 'Autorisation refusée : active la localisation dans les réglages.'
-            : 'Position GPS indisponible ou délai dépassé.';
-          $('gpsBtn').disabled = false;
-        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-      });
-
-      $('form').addEventListener('submit', async e => {
-        e.preventDefault();
-        if (!currentUser) return;
-        const addr = $('address').value.trim();
-        if (!addr) return;
-
-        const duplicate = records.find(x => x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') && x.id !== editing);
-        if (duplicate && !confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?')) return;
-
-        const old = records.find(x => x.id === editing);
-        let lat = lastGPS?.lat ?? old?.lat ?? null;
-        let lon = lastGPS?.lon ?? old?.lon ?? null;
-
-        if (lat === null || lon === null) {
-          $('submitBtn').disabled = true;
-          const query = [addr, $('sector').value.trim()].filter(Boolean).join(', ');
-          const geo = await geocodeAddress(query);
-          if (geo) {
-            lat = geo.lat;
-            lon = geo.lon;
-          }
-          $('submitBtn').disabled = false;
-        }
-
-        const item = {
-          id: editing || 'a' + Date.now() + Math.random().toString(36).slice(2),
-          pompierId: old?.pompierId || currentUser.id,
-          pompierNom: old?.pompierNom || currentUser.name,
-          addr,
-          sector: $('sector').value.trim(),
-          date: $('date').value,
-          status: $('status').value,
-          qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
-          don: Math.max(0, Number($('don').value) || 0),
-          notes: $('notes').value.trim(),
-          lat,
-          lon
-        };
-
-        if (editing) {
-          records = records.map(x => x.id === editing ? item : x);
-        } else {
-          records.push(item);
-        }
-
-        persist();
-        resetForm();
-        render();
-        say('Adresse enregistrée.');
-      });
-
-      $('cancelBtn').addEventListener('click', resetForm);
-
-      $('list').addEventListener('click', e => {
-        const b = e.target.closest('button[data-action]');
-        if (!b) return;
-        const x = records.find(v => v.id === b.dataset.id);
-        if (!x) return;
-
-        if (b.dataset.action === 'edit') {
-          editing = x.id;
-          $('address').value = x.addr;
-          $('sector').value = x.sector;
-          $('date').value = x.date;
-          $('status').value = x.status;
-          $('qty').value = x.qty;
-          $('don').value = x.don;
-          $('notes').value = x.notes;
-          $('formTitle').textContent = 'Modifier une adresse';
-          $('submitBtn').textContent = 'Enregistrer les modifications';
-          $('cancelBtn').classList.remove('hidden');
-          $('formTitle').scrollIntoView({ behavior: 'smooth' });
-        } else if (b.dataset.action === 'done' || b.dataset.action === 'absent') {
-          x.status = b.dataset.action;
-          if (x.status === 'done' && !x.date) x.date = today();
-          persist();
-          render();
-        } else if (b.dataset.action === 'delete') {
-          if (!isAdmin()) {
-            say('La suppression d’une fiche est réservée au rôle Admin.');
-            return;
-          }
-          if (confirm('Supprimer cette adresse ?')) {
-            records = records.filter(v => v.id !== x.id);
-            persist();
-            render();
-          }
-        }
-      });
-
-      $('search').addEventListener('input', render);
-      $('filter').addEventListener('change', render);
-
-      $('csvBtn').addEventListener('click', () => {
-        const rows = [
-          ['Identifiant pompier', 'Pompier', 'Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
-          ...records.map(x => [
-            x.pompierId || currentUser?.id || '',
-            x.pompierNom || currentUser?.name || '',
-            x.addr,
-            x.sector,
-            x.date,
-            labels[x.status],
-            x.qty,
-            x.don,
-            x.notes,
-            x.lat ?? '',
-            x.lon ?? ''
-          ])
-        ];
-        const csv = rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
-        download('\ufeff' + csv, 'text/csv;charset=utf-8', `suivi_calendriers_${currentUser?.id || 'local'}.csv`);
-      });
-
-      $('jsonBtn').addEventListener('click', () => {
-        download(
-          JSON.stringify(records, null, 2),
-          'application/json',
-          `sauvegarde_calendriers_${currentUser?.id || 'local'}.json`
-        );
-      });
-
-      $('restore').addEventListener('change', async e => {
-        if (!isAdmin()) {
-          say('L’importation JSON est réservée au rôle Admin.');
-          e.target.value = '';
-          return;
-        }
-        const file = e.target.files[0];
-        if (!file) {
-          say('Aucun fichier sélectionné.');
-          return;
-        }
-        say('Lecture du fichier : ' + file.name);
-        try {
-          const content = await file.text();
-          const data = JSON.parse(content);
-          const imported = Array.isArray(data)
-            ? data
-            : Array.isArray(data.records)
-              ? data.records
-              : Array.isArray(data.data)
-                ? data.data
-                : null;
-
-          if (!imported) throw new Error('Le fichier ne contient pas de liste de fiches reconnue.');
-          if (!imported.every(x => x && typeof x.addr === 'string')) {
-            throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
-          }
-
-          if (!confirm(`Remplacer les données de ${currentUser.name} par ${imported.length} fiches ?`)) {
-            say('Import annulé.');
-            return;
-          }
-
-          records = imported.map(x => ({
-            ...x,
-            pompierId: x.pompierId || currentUser.id,
-            pompierNom: x.pompierNom || currentUser.name
-          }));
-          persist();
-          resetForm();
-          render();
-          say(imported.length + ' adresse(s) importée(s) avec succès.');
-        } catch (err) {
-          say('Erreur lors de l’import : ' + err.message);
-        } finally {
-          e.target.value = '';
-        }
-      });
-
-      $('clearBtn').addEventListener('click', () => {
-        if (!currentUser) return;
-        if (!isAdmin()) {
-          say('La suppression des données est réservée au rôle Admin.');
-          return;
-        }
-        if (confirm(`Supprimer toutes les adresses de ${currentUser.name} ?`) && confirm('Confirmer définitivement cette suppression ?')) {
-          records = [];
-          persist();
-          resetForm();
-          render();
-          say('Toutes les fiches de ce profil ont été supprimées.');
-        }
-      });
-
-      // Démarrage
-      loadUsers();
-      let savedSessionId = null;
-      try { savedSessionId = localStorage.getItem(SESSION_KEY); } catch (_) {}
-      const activeUser = users.find(u => u.id === savedSessionId);
-      if (activeUser) {
-        activateUserSession(activeUser);
-        $('authView').classList.add('hidden');
-        $('mainApp').classList.remove('hidden');
-      } else {
-        showAuthScreen();
-      }
-    })();
-  </script>
-</body>
-</html>
+              role: u.
