@@ -58,6 +58,7 @@
       font: inherit;
       background: white;
     }
+    input[readonly] { background: #f3f4f6; color: #4b5563; }
     button {
       border: 1px solid #c8cdd2;
       border-radius: 8px;
@@ -83,6 +84,16 @@
       white-space: nowrap;
       flex: 0 0 auto;
     }
+    .role-badge {
+      display: inline-block;
+      font-size: .78rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+    .role-admin { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .role-user { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
     #message, #authMessage {
@@ -148,6 +159,17 @@
     .list-heading h2 { margin: 0.2em 0; }
     #listToggle { white-space: nowrap; }
 
+    .profile-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-top: 1px solid #e5e7eb;
+      padding: 10px 0;
+    }
+    .profile-item:first-child { border-top: 0; }
+
     @media (max-width: 560px) {
       body { padding: 10px; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -160,7 +182,7 @@
     <header>
       <div style="font-size:2rem">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-      <div class="sub">Mode test local par identifiant pompier + compteur global sur l'appareil</div>
+      <div class="sub">Mode test local avec rôles (Admin / Utilisateur normal) + compteur global</div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION LOCAL -->
@@ -168,16 +190,18 @@
       <section class="panel">
         <h2>Connexion pompier (mode local)</h2>
         <p class="muted">
-          Comptes de test : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong>.
+          Comptes de test :<br>
+          • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong> (tous les droits)<br>
+          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong> (accès restreint)
         </p>
 
         <form id="loginForm" novalidate>
           <label for="loginId">Identifiant pompier *</label>
-          <input id="loginId" autocomplete="username" placeholder="Ex. pompier1">
+          <input id="loginId" autocomplete="username" placeholder="Ex. admin ou pompier1">
 
           <label for="loginPin">Code PIN *</label>
           <div class="pin-wrap">
-            <input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Ex. 1234">
+            <input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Ex. 9999 ou 1234">
             <button class="pin-toggle" id="toggleLoginPin" type="button">Afficher</button>
           </div>
 
@@ -188,31 +212,6 @@
 
         <div id="authMessage" role="status" aria-live="polite"></div>
       </section>
-
-      <section class="panel">
-        <h2>Créer un profil local de test</h2>
-        <p class="muted">Permet de simuler un autre pompier sur cet appareil.</p>
-
-        <form id="registerForm" novalidate>
-          <div class="row">
-            <div>
-              <label for="newId">Nouvel identifiant *</label>
-              <input id="newId" placeholder="Ex. martin">
-            </div>
-            <div>
-              <label for="newName">Nom affiché *</label>
-              <input id="newName" placeholder="Ex. L. Martin">
-            </div>
-          </div>
-
-          <label for="newPin">Code PIN (4 chiffres min.) *</label>
-          <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
-
-          <div class="row" style="margin-top:14px">
-            <button type="submit">Créer et connecter ce profil</button>
-          </div>
-        </form>
-      </section>
     </div>
 
     <!-- APPLICATION PRINCIPALE (APRÈS CONNEXION) -->
@@ -220,6 +219,7 @@
       <div class="topbar">
         <div class="user-badge">
           Connecté : <strong id="currentUserLabel">—</strong>
+          <span id="currentRoleBadge" class="role-badge"></span>
         </div>
         <button id="logoutBtn" type="button">Déconnexion</button>
       </div>
@@ -351,6 +351,42 @@
           </div>
         </section>
 
+        <!-- SECTION RÉSERVÉE AUX ADMIN : GESTION DES PROFILS ET RÔLES -->
+        <section class="panel admin-only" id="adminProfilesPanel">
+          <h2>Administration des profils et droits</h2>
+          <p class="muted">Réservé au rôle <strong>Admin</strong> : créer un profil avec son rôle et modifier les droits des profils locaux.</p>
+
+          <form id="registerForm" novalidate>
+            <div class="row">
+              <div>
+                <label for="newId">Identifiant *</label>
+                <input id="newId" placeholder="Ex. martin">
+              </div>
+              <div>
+                <label for="newName">Nom affiché *</label>
+                <input id="newName" placeholder="Ex. L. Martin">
+              </div>
+              <div>
+                <label for="newRole">Rôle *</label>
+                <select id="newRole">
+                  <option value="user">Utilisateur normal (accès restreint)</option>
+                  <option value="admin">Admin (tous les droits)</option>
+                </select>
+              </div>
+            </div>
+
+            <label for="newPin">Code PIN (4 chiffres min.) *</label>
+            <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
+
+            <div class="row" style="margin-top:12px">
+              <button class="primary" type="submit">Créer le profil</button>
+            </div>
+          </form>
+
+          <h3>Profils locaux enregistrés</h3>
+          <div id="profilesList"></div>
+        </section>
+
         <section class="panel">
           <h2>Exporter et sauvegarder</h2>
           <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
@@ -358,10 +394,15 @@
             <button class="primary" id="csvBtn" type="button">Exporter en CSV</button>
             <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
           </div>
-          <label for="restore">Restaurer une sauvegarde JSON</label>
-          <input id="restore" type="file" accept=".json,application/json">
-          <p class="muted">En mode local, les données sont stockées par profil dans ce navigateur. Pensez à exporter un JSON avant de passer à la synchronisation en ligne.</p>
-          <button id="clearBtn" type="button">Effacer les données de ce pompier</button>
+
+          <div class="admin-only" id="adminDataTools">
+            <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
+            <input id="restore" type="file" accept=".json,application/json">
+            <p class="muted">La suppression des données et l'importation JSON sont réservés au rôle <strong>Admin</strong>.</p>
+            <button id="clearBtn" type="button">Effacer les données de ce pompier</button>
+          </div>
+
+          <p class="muted" id="restrictedInfo">Vous êtes connecté en tant qu'<strong>Utilisateur normal</strong> : la création de profils, l'import JSON, la modification de l'objectif global et la suppression des données sont restreintes à l'Admin.</p>
         </section>
 
         <p id="message" role="status" aria-live="polite"></p>
@@ -405,14 +446,20 @@
 
       const LEGACY_KEY = 'calendriers_pompiers_commune_v1';
       const LEGACY_TARGET_KEY = 'calendriers_objectif';
-      const USERS_KEY = 'calendriers_pompiers_users_v1';
-      const SESSION_KEY = 'calendriers_pompiers_session_v1';
+      const USERS_KEY = 'calendriers_pompiers_users_v2';
+      const SESSION_KEY = 'calendriers_pompiers_session_v2';
       const GLOBAL_TARGET_KEY = 'calendriers_pompiers_global_target_v1';
 
       const DEFAULT_USERS = [
-        { id: 'pompier1', name: 'Pompier 1 (Test)', pin: '1234' },
-        { id: 'pompier2', name: 'Pompier 2 (Test)', pin: '5678' }
+        { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin' },
+        { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user' },
+        { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user' }
       ];
+
+      const roleLabels = {
+        admin: 'Admin',
+        user: 'Utilisateur normal'
+      };
 
       const labels = {
         todo: 'À faire',
@@ -435,6 +482,8 @@
 
       let map = null;
       let mapMarkers = null;
+
+      const isAdmin = () => currentUser && currentUser.role === 'admin';
 
       function initMapIfNeeded() {
         if (map || typeof L === 'undefined') return;
@@ -482,7 +531,10 @@
         try {
           const parsed = JSON.parse(localStorage.getItem(USERS_KEY) || 'null');
           if (Array.isArray(parsed) && parsed.length > 0) {
-            users = parsed;
+            users = parsed.map(u => ({
+              ...u,
+              role: u.role === 'admin' ? 'admin' : 'user'
+            }));
             return;
           }
         } catch (e) {
@@ -500,7 +552,7 @@
         try {
           localStorage.setItem(USERS_KEY, JSON.stringify(users));
         } catch (e) {
-          sayAuth('Impossible d’enregistrer le profil dans le stockage local.', 'error');
+          say('Impossible d’enregistrer les profils.');
         }
       }
 
@@ -548,6 +600,44 @@
         } catch (e) {
           say('Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.');
         }
+      }
+
+      function applyRolePermissions() {
+        const admin = isAdmin();
+
+        const badge = $('currentRoleBadge');
+        badge.textContent = roleLabels[currentUser?.role || 'user'];
+        badge.className = 'role-badge ' + (admin ? 'role-admin' : 'role-user');
+
+        document.querySelectorAll('.admin-only').forEach(el => {
+          el.classList.toggle('hidden', !admin);
+        });
+
+        $('restrictedInfo').classList.toggle('hidden', admin);
+        $('globalTargetQty').readOnly = !admin;
+        $('globalTargetQty').title = admin ? '' : 'Réservé au rôle Admin';
+      }
+
+      function renderProfilesAdminList() {
+        if (!isAdmin()) return;
+
+        $('profilesList').innerHTML = users.map(u => {
+          const isSelf = currentUser && u.id === currentUser.id;
+          return `
+            <div class="profile-item">
+              <div>
+                <strong>${esc(u.name)}</strong> <span class="muted">(${esc(u.id)})</span>
+                <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
+              </div>
+              <div class="actions" style="margin-top:0">
+                <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
+                  ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
+                </button>
+                ${!isSelf ? `<button type="button" data-role-action="delete-user" data-id="${esc(u.id)}">Supprimer profil</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       function computeGlobalStats() {
@@ -619,6 +709,7 @@
         try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
         $('currentUserLabel').textContent = `${user.name} (${user.id})`;
         $('sessionUserName').textContent = user.name;
+        applyRolePermissions();
         loadUserSessionData(user);
         resetForm();
         render();
@@ -785,6 +876,7 @@
           </article>
         `).join('');
 
+        renderProfilesAdminList();
         renderMap();
       }
 
@@ -829,7 +921,7 @@
 
         const userMatch = users.find(u => u.id.toLowerCase() === idInput);
         if (!userMatch) {
-          sayAuth(`Identifiant « ${idInput} » introuvable (test : pompier1 ou pompier2).`, 'error');
+          sayAuth(`Identifiant « ${idInput} » introuvable (test : admin, pompier1 ou pompier2).`, 'error');
           return;
         }
 
@@ -850,42 +942,63 @@
         }
       });
 
+      // Création de profil (réservé Admin)
       $('registerForm').addEventListener('submit', e => {
         e.preventDefault();
+        if (!isAdmin()) {
+          say('Action réservée aux utilisateurs Admin.');
+          return;
+        }
+
         const idClean = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
         const nameClean = $('newName').value.trim();
         const pinClean = $('newPin').value.trim();
+        const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
 
         if (!idClean) {
-          sayAuth('Veuillez saisir un identifiant valide (lettres, chiffres, tirets).', 'error');
+          say('Veuillez saisir un identifiant valide (lettres, chiffres, tirets).');
           return;
         }
         if (!nameClean) {
-          sayAuth('Veuillez saisir un nom affiché.', 'error');
+          say('Veuillez saisir un nom affiché.');
           return;
         }
         if (pinClean.length < 4) {
-          sayAuth('Le code PIN doit contenir au moins 4 caractères.', 'error');
+          say('Le code PIN doit contenir au moins 4 caractères.');
           return;
         }
         if (users.some(u => u.id.toLowerCase() === idClean)) {
-          sayAuth(`L’identifiant « ${idClean} » existe déjà.`, 'error');
+          say(`L’identifiant « ${idClean} » existe déjà.`);
           return;
         }
 
-        const created = { id: idClean, name: nameClean, pin: pinClean };
-        users.push(created);
+        users.push({ id: idClean, name: nameClean, pin: pinClean, role: roleClean });
         saveUsers();
         $('registerForm').reset();
-        sayAuth(`Profil « ${created.name} » créé et connecté.`, 'ok');
-        try {
-          activateUserSession(created);
-        } catch (err) {
-          sayAuth(`Profil créé mais alerte affichage : ${err.message}`, 'error');
-        } finally {
-          $('authView').classList.add('hidden');
-          $('mainApp').classList.remove('hidden');
-          sayAuth('', 'ok');
+        render();
+        say(`Profil « ${nameClean} » (${roleLabels[roleClean]}) créé.`);
+      });
+
+      // Actions sur la liste des profils (réservé Admin)
+      $('profilesList').addEventListener('click', e => {
+        if (!isAdmin()) return;
+        const btn = e.target.closest('button[data-role-action]');
+        if (!btn) return;
+        const targetUser = users.find(u => u.id === btn.dataset.id);
+        if (!targetUser) return;
+
+        if (btn.dataset.roleAction === 'toggle-role') {
+          targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
+          saveUsers();
+          render();
+          say(`Rôle de ${targetUser.name} mis à jour : ${roleLabels[targetUser.role]}.`);
+        } else if (btn.dataset.roleAction === 'delete-user') {
+          if (targetUser.id === currentUser.id) return;
+          if (!confirm(`Supprimer le profil ${targetUser.name} ?`)) return;
+          users = users.filter(u => u.id !== targetUser.id);
+          saveUsers();
+          render();
+          say(`Profil ${targetUser.name} supprimé.`);
         }
       });
 
@@ -931,6 +1044,11 @@
       });
 
       $('globalTargetQty').addEventListener('change', () => {
+        if (!isAdmin()) {
+          say('Seul un Admin peut modifier l’objectif global.');
+          render();
+          return;
+        }
         const value = Math.max(0, Number($('globalTargetQty').value) || 0);
         try { localStorage.setItem(GLOBAL_TARGET_KEY, value); } catch (_) {}
         render();
@@ -1081,10 +1199,16 @@
           if (x.status === 'done' && !x.date) x.date = today();
           persist();
           render();
-        } else if (b.dataset.action === 'delete' && confirm('Supprimer cette adresse ?')) {
-          records = records.filter(v => v.id !== x.id);
-          persist();
-          render();
+        } else if (b.dataset.action === 'delete') {
+          if (!isAdmin()) {
+            say('La suppression d’une fiche est réservée au rôle Admin.');
+            return;
+          }
+          if (confirm('Supprimer cette adresse ?')) {
+            records = records.filter(v => v.id !== x.id);
+            persist();
+            render();
+          }
         }
       });
 
@@ -1121,6 +1245,11 @@
       });
 
       $('restore').addEventListener('change', async e => {
+        if (!isAdmin()) {
+          say('L’importation JSON est réservée au rôle Admin.');
+          e.target.value = '';
+          return;
+        }
         const file = e.target.files[0];
         if (!file) {
           say('Aucun fichier sélectionné.');
@@ -1166,6 +1295,10 @@
 
       $('clearBtn').addEventListener('click', () => {
         if (!currentUser) return;
+        if (!isAdmin()) {
+          say('La suppression des données est réservée au rôle Admin.');
+          return;
+        }
         if (confirm(`Supprimer toutes les adresses de ${currentUser.name} ?`) && confirm('Confirmer définitivement cette suppression ?')) {
           records = [];
           persist();
