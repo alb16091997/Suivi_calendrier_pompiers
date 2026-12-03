@@ -559,14 +559,23 @@ $('csvBtn').addEventListener('click',()=>{
 });
 $('jsonBtn').addEventListener('click',()=>download(JSON.stringify(records,null,2),'application/json','sauvegarde_calendriers_pompiers.json'));
 $('restore').addEventListener('change', async e => {
+  console.log('Événement import déclenché');
+
   const file = e.target.files[0];
-  if (!file) return;
+
+  if (!file) {
+    say('Aucun fichier sélectionné.');
+    return;
+  }
+
+  say('Lecture du fichier : ' + file.name);
 
   try {
-    const data = JSON.parse(await file.text());
+    const content = await file.text();
+    console.log('Contenu du fichier :', content);
 
-    // Accepte une sauvegarde sous forme de tableau
-    // ou un objet contenant les fiches dans records ou data.
+    const data = JSON.parse(content);
+
     const imported = Array.isArray(data)
       ? data
       : Array.isArray(data.records)
@@ -576,47 +585,33 @@ $('restore').addEventListener('change', async e => {
           : null;
 
     if (!imported) {
-      throw new Error('Format de sauvegarde non reconnu');
+      throw new Error('Le fichier ne contient pas de liste de fiches reconnue.');
     }
 
-    // Vérification et normalisation des fiches
-    const validRecords = imported.map((x, index) => {
-      if (!x || typeof x.addr !== 'string' || !x.addr.trim()) {
-        throw new Error('Adresse invalide à la ligne ' + (index + 1));
-      }
+    if (!imported.every(x => x && typeof x.addr === 'string')) {
+      throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
+    }
 
-      const status = labels[x.status] ? x.status : 'todo';
-
-      return {
-        id: x.id || 'import' + Date.now() + index,
-        addr: x.addr,
-        sector: x.sector || '',
-        date: x.date || '',
-        status: status,
-        qty: Math.max(0, Number(x.qty) || 0),
-        don: Math.max(0, Number(x.don) || 0),
-        notes: x.notes || '',
-        lat: x.lat ?? null,
-        lon: x.lon ?? null
-      };
-    });
-
-    if (confirm(
-      `Remplacer les données actuelles par ${validRecords.length} fiches ?`
+    if (!confirm(
+      `Remplacer les données actuelles par ${imported.length} fiches ?`
     )) {
-      records = validRecords;
-      persist();
-      resetForm();
-      render();
-      say('Sauvegarde restaurée avec succès.');
+      say('Import annulé.');
+      return;
     }
+
+    records = imported;
+    persist();
+    resetForm();
+    render();
+
+    say(imported.length + ' adresse(s) importée(s) avec succès.');
 
   } catch (err) {
-    console.error('Erreur import JSON :', err);
-    say('Import impossible : fichier invalide ou format non reconnu.');
+    console.error('Erreur lors de l’import :', err);
+    say('Erreur lors de l’import : ' + err.message);
+  } finally {
+    e.target.value = '';
   }
-
-  e.target.value = '';
 });
 $('clearBtn').addEventListener('click',()=>{if(confirm('Supprimer toutes les adresses ?')&&confirm('Confirmer définitivement cette suppression ?')){records=[];persist();resetForm();render();say('Toutes les fiches ont été supprimées.');}});
 try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))records=saved;}catch(e){say('Les données locales n’ont pas pu être lues.');}
