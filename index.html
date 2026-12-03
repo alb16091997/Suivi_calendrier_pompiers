@@ -8,7 +8,7 @@
  <title>Suivi des calendriers des pompiers</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#202124;background:#f4f5f7}
-*{box-sizing:border-box}body{margin:0;padding:18px}.app{max-width:900px;margin:auto}
+*{box-sizing:border-box}body{margin:0;padding:18px}.app{max-width:900px;margin:auto;width:100%;min-width:0;}
 h1{font-size:1.5rem;margin:.2rem 0}.sub,.muted{color:#626b75;font-size:.9rem}
 .panel{background:white;border:1px solid #ddd;border-radius:14px;padding:16px;margin:14px 0}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -207,9 +207,10 @@ button:disabled{opacity:.55;cursor:wait}
 <p id="message" role="status" aria-live="polite"></p>
 <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
 </div>
-</div>
 
 <div id="mapView" class="hidden">
+</div>
+</div>
   <section class="panel">
     <h2>Carte des distributions</h2>
 
