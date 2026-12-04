@@ -299,25 +299,28 @@
             <div class="stat">Absents / à repasser<b id="absent">0</b></div>
           </div>
 
-          <h3>Compteur global (tous profils locaux sur cet appareil)</h3>
-          <div class="grid">
-            <div class="stat global">
-              <label for="globalTargetQty" style="margin-top:0">Objectif global</label>
-              <input id="globalTargetQty" type="number" min="0" step="1" placeholder="Ex. 1000">
-              <p id="globalTargetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
-              <div style="width:100%;height:10px;background:#fee2e2;border-radius:10px;overflow:hidden">
-                <div id="globalTargetBar" style="width:0%;height:100%;background:#b91c1c;border-radius:10px;transition:width 0.3s"></div>
+          <!-- COMPTEUR GLOBAL RÉSERVÉ ADMIN -->
+          <div class="admin-only" id="adminGlobalCounterBox">
+            <h3>Compteur global (tous profils locaux sur cet appareil)</h3>
+            <div class="grid">
+              <div class="stat global">
+                <label for="globalTargetQty" style="margin-top:0">Objectif global</label>
+                <input id="globalTargetQty" type="number" min="0" step="1" placeholder="Ex. 1000">
+                <p id="globalTargetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
+                <div style="width:100%;height:10px;background:#fee2e2;border-radius:10px;overflow:hidden">
+                  <div id="globalTargetBar" style="width:0%;height:100%;background:#b91c1c;border-radius:10px;transition:width 0.3s"></div>
+                </div>
               </div>
+
+              <div class="stat global">Total calendriers distribués<b id="globalQtyTotal">0</b></div>
+              <div class="stat global">Total dons récoltés<b id="globalDonTotal">0,00 €</b></div>
+              <div class="stat global">Total adresses enregistrées<b id="globalTotal">0</b></div>
+              <div class="stat global">Total maisons visitées<b id="globalDone">0</b></div>
+              <div class="stat global">Total absents / à repasser<b id="globalAbsent">0</b></div>
             </div>
 
-            <div class="stat global">Total calendriers distribués<b id="globalQtyTotal">0</b></div>
-            <div class="stat global">Total dons récoltés<b id="globalDonTotal">0,00 €</b></div>
-            <div class="stat global">Total adresses enregistrées<b id="globalTotal">0</b></div>
-            <div class="stat global">Total maisons visitées<b id="globalDone">0</b></div>
-            <div class="stat global">Total absents / à repasser<b id="globalAbsent">0</b></div>
+            <div id="globalBreakdown" class="breakdown"></div>
           </div>
-
-          <div id="globalBreakdown" class="breakdown"></div>
 
           <!-- RÉCAPITULATIF PAR SECTEUR RÉSERVÉ ADMIN -->
           <div class="admin-only" id="adminSectorSummaryBox">
@@ -506,7 +509,7 @@
             <button id="clearBtn" type="button">Effacer les données de ce pompier</button>
           </div>
 
-          <p class="muted" id="restrictedInfo">Vous êtes connecté en tant qu'<strong>Utilisateur normal</strong> : votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Les statistiques par secteur, la création de profils, l'import JSON, la modification de l'objectif global et la suppression des données sont réservés à l'Admin.</p>
+          <p class="muted" id="restrictedInfo">Vous êtes connecté en tant qu'<strong>Utilisateur normal</strong> : votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Le compteur global, les statistiques par secteur, la création de profils, l'import JSON et la suppression des données sont réservés à l'Admin.</p>
         </section>
 
         <p id="message" role="status" aria-live="polite"></p>
@@ -570,6 +573,8 @@
         { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user', sector: 'Centre-bourg' },
         { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user', sector: 'Nord' }
       ];
+
+      const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
 
       const roleLabels = {
         admin: 'Admin',
@@ -1109,8 +1114,8 @@
         if (!currentUser) return;
 
         applyRolePermissions();
-        const allRecords = getAllRecordsAcrossUsers();
-        const sectorStats = computeSectorStats(allRecords);
+        const allRecords = isAdmin() ? getAllRecordsAcrossUsers() : records;
+        const sectorStats = isAdmin() ? computeSectorStats(allRecords) : [];
         const knownSectorNames = syncSectorControls(sectorStats);
 
         const visited = records.filter(x => x.status === 'done').length;
@@ -1132,27 +1137,27 @@
         $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
         $('absent').textContent = records.filter(x => x.status === 'absent').length;
 
-        const globalStats = computeGlobalStats(allRecords);
-        let globalTarget = 0;
-        try { globalTarget = Number(localStorage.getItem(GLOBAL_TARGET_KEY) || 0); } catch (_) {}
-        const globalPercent = globalTarget > 0
-          ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
-          : 0;
-
-        $('globalTargetQty').value = globalTarget || '';
-        $('globalTargetProgress').textContent = `${globalStats.totalQty} / ${globalTarget} (${globalPercent} %)`;
-        $('globalTargetBar').style.width = globalPercent + '%';
-        $('globalQtyTotal').textContent = globalStats.totalQty;
-        $('globalDonTotal').textContent = money(globalStats.totalDon);
-        $('globalTotal').textContent = globalStats.totalAddresses;
-        $('globalDone').textContent = globalStats.totalDone;
-        $('globalAbsent').textContent = globalStats.totalAbsent;
-
-        $('globalBreakdown').innerHTML = globalStats.perUser
-          .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${isAdmin() && u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
-          .join('');
-
         if (isAdmin()) {
+          const globalStats = computeGlobalStats(allRecords);
+          let globalTarget = 0;
+          try { globalTarget = Number(localStorage.getItem(GLOBAL_TARGET_KEY) || 0); } catch (_) {}
+          const globalPercent = globalTarget > 0
+            ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
+            : 0;
+
+          $('globalTargetQty').value = globalTarget || '';
+          $('globalTargetProgress').textContent = `${globalStats.totalQty} / ${globalTarget} (${globalPercent} %)`;
+          $('globalTargetBar').style.width = globalPercent + '%';
+          $('globalQtyTotal').textContent = globalStats.totalQty;
+          $('globalDonTotal').textContent = money(globalStats.totalDon);
+          $('globalTotal').textContent = globalStats.totalAddresses;
+          $('globalDone').textContent = globalStats.totalDone;
+          $('globalAbsent').textContent = globalStats.totalAbsent;
+
+          $('globalBreakdown').innerHTML = globalStats.perUser
+            .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
+            .join('');
+
           $('sectorSummary').innerHTML = sectorStats.map(s => {
             const pompiersText = s.pompiers.size > 0
               ? Array.from(s.pompiers).join(', ')
@@ -1171,6 +1176,7 @@
             `;
           }).join('');
         } else {
+          $('globalBreakdown').innerHTML = '';
           $('sectorSummary').innerHTML = '';
         }
 
