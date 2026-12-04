@@ -118,6 +118,7 @@
     }
     .role-admin { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .role-user { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
+    .role-bureau { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
     .sector-badge {
       display: inline-block;
       font-size: .78rem;
@@ -324,7 +325,7 @@
           </div>
 
           <!-- COMPTEUR GLOBAL RÉSERVÉ ADMIN -->
-          <div class="admin-only" id="adminGlobalCounterBox">
+          <div class="global-view" id="adminGlobalCounterBox">
             <h3>Compteur global (tous profils synchronisés)</h3>
             <div class="grid">
               <div class="stat global">
@@ -347,7 +348,7 @@
           </div>
 
           <!-- RÉCAPITULATIF PAR SECTEUR RÉSERVÉ ADMIN -->
-          <div class="admin-only" id="adminSectorSummaryBox">
+          <div class="global-view" id="adminSectorSummaryBox">
             <h3>Récapitulatif global par secteur (tous pompiers)</h3>
             <p class="muted">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
             <div id="sectorSummary" class="sector-summary-list"></div>
@@ -447,7 +448,7 @@
                   <option value="refused">Refus</option>
                 </select>
               </div>
-              <div class="admin-only" id="adminSectorFilterWrap">
+              <div class="global-view" id="adminSectorFilterWrap">
                 <label for="sectorFilter">Filtrer par secteur</label>
                 <select id="sectorFilter">
                   <option value="all">Tous les secteurs</option>
@@ -494,7 +495,7 @@
               <div>
                 <label for="newRole">Rôle *</label>
                 <select id="newRole">
-                  <option value="user">Utilisateur normal (accès restreint)</option>
+                  <option value="user">Utilisateur normal</option>
                   <option value="admin">Admin (tous les droits)</option>
                 </select>
               </div>
@@ -505,6 +506,11 @@
                 </select>
               </div>
             </div>
+
+            <label style="display:flex;align-items:center;gap:8px;font-weight:600">
+              <input id="newBureauAmicale" type="checkbox" style="width:auto">
+              Accorder l'accès Bureau amicale (consultation globale)
+            </label>
 
             <label for="newPin">Code PIN (4 chiffres min.) *</label>
             <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
@@ -533,7 +539,7 @@
             <button id="clearBtn" type="button">Effacer les données de ce pompier</button>
           </div>
 
-          <p class="muted" id="restrictedInfo">Vous êtes connecté en tant qu'<strong>Utilisateur normal</strong> : votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Le compteur global, les statistiques par secteur, la création de profils, l'import JSON et la suppression des données sont réservés à l'Admin.</p>
+          <p class="muted" id="restrictedInfo">Votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Les statistiques globales et la consultation de toutes les adresses sont réservées au Bureau amicale et à l'Admin. La gestion des profils, l'import JSON et la suppression globale restent réservés à l'Admin.</p>
         </section>
 
         <p id="message" role="status" aria-live="polite"></p>
@@ -556,7 +562,7 @@
                 <option value="refused">Refus</option>
               </select>
             </div>
-            <div class="admin-only" id="adminMapSectorFilterWrap">
+            <div class="global-view" id="adminMapSectorFilterWrap">
               <label for="mapSectorFilter">Filtrer par secteur</label>
               <select id="mapSectorFilter">
                 <option value="all">Tous les secteurs</option>
@@ -660,7 +666,10 @@
     let map = null;
     let mapMarkers = null;
 
-    const isAdmin = () => currentUser && currentUser.role === 'admin';
+    const isAdmin = () => !!currentUser && currentUser.role === 'admin';
+    const isBureauAmicale = user => !!user && user.bureauAmicale === true;
+    const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
+    const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
 
     function formatRemaining(ms) {
       const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -880,6 +889,7 @@
           name: u.name || d.id,
           pin: String(u.pin || ''),
           role: u.role === 'admin' ? 'admin' : 'user',
+          bureauAmicale: u.bureauAmicale === true,
           sector: String(u.sector || '').trim()
         });
       });
@@ -892,6 +902,7 @@
         name: userObj.name,
         pin: String(userObj.pin),
         role: userObj.role === 'admin' ? 'admin' : 'user',
+        bureauAmicale: userObj.bureauAmicale === true,
         sector: String(userObj.sector || '').trim()
       });
     }
@@ -931,7 +942,7 @@
       const userTargetSnap = await getDoc(doc(db, 'userTargets', currentUser.id));
       userTarget = userTargetSnap.exists() ? Number(userTargetSnap.data()?.targetQty || 0) : 0;
 
-      if (isAdmin()) {
+      if (canViewGlobal()) {
         const globalSnap = await getDoc(doc(db, 'config', 'global'));
         globalTarget = globalSnap.exists() ? Number(globalSnap.data()?.globalTargetQty || 0) : 0;
 
@@ -964,8 +975,10 @@
       const admin = isAdmin();
 
       const badge = $('currentRoleBadge');
-      badge.textContent = roleLabels[currentUser?.role || 'user'];
-      badge.className = 'role-badge ' + (admin ? 'role-admin' : 'role-user');
+      badge.textContent = admin
+        ? roleLabels.admin
+        : (isBureauAmicale(currentUser) ? 'Utilisateur · Bureau amicale' : roleLabels.user);
+      badge.className = 'role-badge ' + (admin ? 'role-admin' : (isBureauAmicale(currentUser) ? 'role-bureau' : 'role-user'));
 
       const sectorBadge = $('currentSectorBadge');
       if (currentUser?.sector) {
@@ -978,10 +991,13 @@
       document.querySelectorAll('.admin-only').forEach(el => {
         el.classList.toggle('hidden', !admin);
       });
+      document.querySelectorAll('.global-view').forEach(el => {
+        el.classList.toggle('hidden', !canViewGlobal());
+      });
 
-      $('restrictedInfo').classList.toggle('hidden', admin);
+      $('restrictedInfo').classList.toggle('hidden', admin || isBureauAmicale(currentUser));
       $('globalTargetQty').readOnly = !admin;
-      $('globalTargetQty').title = admin ? '' : 'Réservé au rôle Admin';
+      $('globalTargetQty').title = admin ? '' : 'Consultation seule : modification réservée à l’Admin';
 
       syncSectorInputLock();
     }
@@ -1003,6 +1019,7 @@
             <div>
               <strong>${esc(u.name)}</strong> <span class="muted">(${esc(u.id)})</span>
               <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
+              ${u.bureauAmicale ? '<span class="role-badge role-bureau">Bureau amicale</span>' : ''}
               ${u.sector ? `<span class="sector-badge">📍 ${esc(u.sector)}</span>` : ''}
             </div>
             <div class="actions" style="margin-top:0; align-items:center">
@@ -1011,6 +1028,9 @@
               </select>
               <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
                 ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
+              </button>
+              <button type="button" data-role-action="toggle-bureau" data-id="${esc(u.id)}">
+                ${u.bureauAmicale ? 'Retirer Bureau amicale' : 'Accorder Bureau amicale'}
               </button>
               ${!isSelf ? `<button type="button" data-role-action="delete-user" data-id="${esc(u.id)}">Supprimer profil</button>` : ''}
             </div>
@@ -1187,9 +1207,10 @@
 
       mapMarkers.clearLayers();
       const filter = $('mapFilter').value;
-      const sectorFilter = isAdmin() ? $('mapSectorFilter').value : 'all';
+      const sectorFilter = canViewGlobal() ? $('mapSectorFilter').value : 'all';
+      const mapSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
-      const visibleRecords = records.filter(record => {
+      const visibleRecords = mapSource.filter(record => {
         if (filter !== 'all' && record.status !== filter) return false;
         const recSector = String(record.sector || '').trim() || 'Sans secteur';
         if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
@@ -1226,7 +1247,7 @@
         details.style.whiteSpace = 'pre-line';
         popup.appendChild(details);
 
-        if (isAdmin() && record.sector) {
+        if (canViewGlobal() && record.sector) {
           const sector = document.createElement('p');
           sector.textContent = 'Secteur : ' + record.sector;
           popup.appendChild(sector);
@@ -1249,7 +1270,7 @@
       if (!currentUser) return;
 
       applyRolePermissions();
-      const sectorStats = isAdmin() ? computeSectorStats(allCloudRecords) : [];
+      const sectorStats = canViewGlobal() ? computeSectorStats(allCloudRecords) : [];
       const knownSectorNames = syncSectorControls(sectorStats);
 
       const visited = records.filter(x => x.status === 'done').length;
@@ -1268,7 +1289,7 @@
       $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
       $('absent').textContent = records.filter(x => x.status === 'absent').length;
 
-      if (isAdmin()) {
+      if (canViewGlobal()) {
         const globalStats = computeGlobalStats(allCloudRecords);
         const globalPercent = globalTarget > 0
           ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
@@ -1311,12 +1332,13 @@
 
       const q = $('search').value.toLocaleLowerCase('fr');
       const f = $('filter').value;
-      const sf = isAdmin() ? $('sectorFilter').value : 'all';
+      const sf = canViewGlobal() ? $('sectorFilter').value : 'all';
+      const addressSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
-      const rows = records
+      const rows = addressSource
         .filter(x => {
           const recSector = String(x.sector || '').trim() || 'Sans secteur';
-          const searchableText = isAdmin()
+          const searchableText = canViewGlobal()
             ? (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || ''))
             : (x.addr + ' ' + x.notes + ' ' + (x.pompierNom || ''));
           return searchableText.toLocaleLowerCase('fr').includes(q) &&
@@ -1324,7 +1346,7 @@
             (sf === 'all' || recSector === sf);
         })
         .sort((a, b) =>
-          (isAdmin() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
+          (canViewGlobal() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
           a.addr.localeCompare(b.addr, 'fr')
         );
 
@@ -1338,18 +1360,18 @@
             <span class="pill">${esc(labels[x.status])}</span>
           </div>
           <p class="muted">
-            ${isAdmin() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}
+            ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}
           </p>
           <p class="muted">
             ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
           </p>
           ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
-          <div class="actions">
+          ${canEditRecord(x) ? `<div class="actions">
             <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
             <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
             <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
-            <button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>
-          </div>
+            ${isAdmin() ? `<button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>` : ''}
+          </div>` : '<p class="muted">Consultation seule · fiche d’un autre pompier</p>'}
         </article>
       `).join('');
 
@@ -1463,6 +1485,7 @@
       const nameClean = $('newName').value.trim();
       const pinClean = $('newPin').value.trim();
       const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
+      const bureauAmicaleClean = roleClean !== 'admin' && $('newBureauAmicale').checked;
       const sectorClean = $('newUserSector').value.trim();
 
       if (!idClean) return say('Veuillez saisir un identifiant valide.');
@@ -1474,7 +1497,7 @@
 
       try {
         if (sectorClean) await ensureSectorExists(sectorClean);
-        const newUser = { id: idClean, name: nameClean, pin: pinClean, role: roleClean, sector: sectorClean };
+        const newUser = { id: idClean, name: nameClean, pin: pinClean, role: roleClean, bureauAmicale: bureauAmicaleClean, sector: sectorClean };
         await saveUserToCloud(newUser);
         users.push(newUser);
         $('registerForm').reset();
@@ -1498,6 +1521,12 @@
           await saveUserToCloud(targetUser);
           render();
           say(`Rôle de ${targetUser.name} mis à jour : ${roleLabels[targetUser.role]}.`);
+        } else if (btn.dataset.roleAction === 'toggle-bureau') {
+          targetUser.bureauAmicale = !targetUser.bureauAmicale;
+          await saveUserToCloud(targetUser);
+          if (currentUser && targetUser.id === currentUser.id) currentUser.bureauAmicale = targetUser.bureauAmicale;
+          render();
+          say(`Accès Bureau amicale ${targetUser.bureauAmicale ? 'accordé à' : 'retiré à'} ${targetUser.name}.`);
         } else if (btn.dataset.roleAction === 'delete-user') {
           if (targetUser.id === currentUser.id) return;
           if (!confirm(`Supprimer le profil ${targetUser.name} ?`)) return;
@@ -1750,8 +1779,11 @@
     $('list').addEventListener('click', async e => {
       const b = e.target.closest('button[data-action]');
       if (!b) return;
-      const x = records.find(v => v.id === b.dataset.id);
+      const x = (canViewGlobal() ? allCloudRecords : records).find(v => v.id === b.dataset.id);
       if (!x) return;
+      if (!canEditRecord(x) && !isAdmin()) {
+        return say('Consultation seule : vous ne pouvez modifier que vos propres fiches.');
+      }
 
       try {
         if (b.dataset.action === 'edit') {
