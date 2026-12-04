@@ -227,17 +227,17 @@
     <header>
       <div style="font-size:2rem">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-      <div class="sub">Mode test local avec rôles, secteurs de tournées et compteur global</div>
+      <div class="sub">Synchronisation cloud Firebase · rôles, secteurs et compteur global</div>
     </header>
 
-    <!-- ÉCRAN DE CONNEXION LOCAL -->
+    <!-- ÉCRAN DE CONNEXION -->
     <div id="authView">
       <section class="panel">
-        <h2>Connexion pompier (mode local)</h2>
+        <h2>Connexion pompier</h2>
         <p class="muted">
-          Comptes de test :<br>
-          • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong> (tous les droits)<br>
-          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong> (accès restreint)
+          Comptes initiaux (créés automatiquement dans Firestore si absent) :<br>
+          • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong><br>
+          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong>
         </p>
 
         <form id="loginForm" novalidate>
@@ -267,7 +267,10 @@
           <span id="currentRoleBadge" class="role-badge"></span>
           <span id="currentSectorBadge" class="sector-badge hidden"></span>
         </div>
-        <button id="logoutBtn" type="button">Déconnexion</button>
+        <div class="row" style="flex:0 0 auto">
+          <button id="refreshBtn" type="button">🔄 Actualiser</button>
+          <button id="logoutBtn" type="button">Déconnexion</button>
+        </div>
       </div>
 
       <nav class="tabs">
@@ -301,7 +304,7 @@
 
           <!-- COMPTEUR GLOBAL RÉSERVÉ ADMIN -->
           <div class="admin-only" id="adminGlobalCounterBox">
-            <h3>Compteur global (tous profils locaux sur cet appareil)</h3>
+            <h3>Compteur global (tous profils synchronisés)</h3>
             <div class="grid">
               <div class="stat global">
                 <label for="globalTargetQty" style="margin-top:0">Objectif global</label>
@@ -324,7 +327,7 @@
 
           <!-- RÉCAPITULATIF PAR SECTEUR RÉSERVÉ ADMIN -->
           <div class="admin-only" id="adminSectorSummaryBox">
-            <h3>Récapitulatif global par secteur (tous pompiers sur cet appareil)</h3>
+            <h3>Récapitulatif global par secteur (tous pompiers)</h3>
             <p class="muted">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
             <div id="sectorSummary" class="sector-summary-list"></div>
           </div>
@@ -490,7 +493,7 @@
             </div>
           </form>
 
-          <h3>Profils locaux enregistrés</h3>
+          <h3>Profils enregistrés</h3>
           <div id="profilesList"></div>
         </section>
 
@@ -555,1013 +558,996 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    (() => {
-      'use strict';
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      deleteDoc,
+      writeBatch
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-      const $ = id => document.getElementById(id);
+    const $ = id => document.getElementById(id);
 
-      const LEGACY_KEY = 'calendriers_pompiers_commune_v1';
-      const LEGACY_TARGET_KEY = 'calendriers_objectif';
-      const USERS_KEY = 'calendriers_pompiers_users_v2';
-      const SESSION_KEY = 'calendriers_pompiers_session_v2';
-      const GLOBAL_TARGET_KEY = 'calendriers_pompiers_global_target_v1';
-      const SECTORS_KEY = 'calendriers_pompiers_sectors_v1';
+    const firebaseConfig = {
+      apiKey: "AIzaSyC-qQd3NLunx5JN9S1C_7GXlhCdFnWwSdc",
+      authDomain: "suivi-tournee-ptx.firebaseapp.com",
+      projectId: "suivi-tournee-ptx",
+      storageBucket: "suivi-tournee-ptx.firebasestorage.app",
+      messagingSenderId: "358587501506",
+      appId: "1:358587501506:web:f7458b094e97464d01245b",
+      measurementId: "G-JYHMS89766"
+    };
 
-      const DEFAULT_USERS = [
-        { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin', sector: '' },
-        { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user', sector: 'Centre-bourg' },
-        { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user', sector: 'Nord' }
-      ];
+    const app = initializeApp(firebaseConfig);
+    try {
+      getAnalytics(app);
+    } catch (e) {
+      console.warn("Analytics non activé :", e);
+    }
+    const db = getFirestore(app);
 
-      const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
+    const SESSION_KEY = 'calendriers_pompiers_session_firebase_v1';
 
-      const roleLabels = {
-        admin: 'Admin',
-        user: 'Utilisateur normal'
-      };
+    const DEFAULT_USERS = [
+      { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin', sector: '' },
+      { id: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user', sector: 'Centre-bourg' },
+      { id: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user', sector: 'Nord' }
+    ];
 
-      const labels = {
-        todo: 'À faire',
-        done: 'Visité',
-        absent: 'Absent – à repasser',
-        refused: 'Refus'
-      };
-      const mapColors = {
-        done: '#16a34a',
-        todo: '#f59e0b',
-        absent: '#dc2626',
-        refused: '#6b7280'
-      };
+    const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
 
-      let users = [];
-      let sectors = [];
-      let currentUser = null;
-      let records = [];
-      let editing = null;
-      let lastGPS = null;
+    const roleLabels = {
+      admin: 'Admin',
+      user: 'Utilisateur normal'
+    };
 
-      let map = null;
-      let mapMarkers = null;
+    const labels = {
+      todo: 'À faire',
+      done: 'Visité',
+      absent: 'Absent – à repasser',
+      refused: 'Refus'
+    };
 
-      const isAdmin = () => currentUser && currentUser.role === 'admin';
+    const mapColors = {
+      done: '#16a34a',
+      todo: '#f59e0b',
+      absent: '#dc2626',
+      refused: '#6b7280'
+    };
 
-      function syncSectorInputLock() {
-        const sectorInput = $('sector');
-        const hint = $('sectorLockHint');
-        if (!currentUser) return;
+    let users = [];
+    let sectors = [];
+    let currentUser = null;
+    let records = [];
+    let allCloudRecords = [];
+    let userTarget = 0;
+    let globalTarget = 0;
+    let editing = null;
+    let lastGPS = null;
 
-        if (isAdmin()) {
-          sectorInput.readOnly = false;
-          sectorInput.removeAttribute('aria-readonly');
-          hint.classList.add('hidden');
-        } else {
-          const lockedSector = String(currentUser.sector || '').trim();
-          sectorInput.value = lockedSector;
-          sectorInput.readOnly = true;
-          sectorInput.setAttribute('aria-readonly', 'true');
-          hint.textContent = lockedSector
-            ? `Secteur verrouillé sur votre affectation : ${lockedSector}`
-            : 'Aucun secteur attribué à votre profil (verrouillé).';
-          hint.classList.remove('hidden');
-        }
+    let map = null;
+    let mapMarkers = null;
+
+    const isAdmin = () => currentUser && currentUser.role === 'admin';
+
+    function syncSectorInputLock() {
+      const sectorInput = $('sector');
+      const hint = $('sectorLockHint');
+      if (!currentUser) return;
+
+      if (isAdmin()) {
+        sectorInput.readOnly = false;
+        sectorInput.removeAttribute('aria-readonly');
+        hint.classList.add('hidden');
+      } else {
+        const lockedSector = String(currentUser.sector || '').trim();
+        sectorInput.value = lockedSector;
+        sectorInput.readOnly = true;
+        sectorInput.setAttribute('aria-readonly', 'true');
+        hint.textContent = lockedSector
+          ? `Secteur verrouillé sur votre affectation : ${lockedSector}`
+          : 'Aucun secteur attribué à votre profil (verrouillé).';
+        hint.classList.remove('hidden');
+      }
+    }
+
+    function initMapIfNeeded() {
+      if (map || typeof L === 'undefined') return;
+      try {
+        map = L.map('map').setView([48.6876372, -3.1784374], 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+        mapMarkers = L.featureGroup().addTo(map);
+      } catch (e) {
+        console.warn('Carte non initialisée :', e);
+      }
+    }
+
+    const today = () => {
+      const d = new Date();
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    };
+
+    const money = n => Number(n || 0).toLocaleString('fr-FR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }) + ' €';
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[c]));
+
+    const say = t => { $('message').textContent = t; };
+
+    function sayAuth(text, type = 'error') {
+      const el = $('authMessage');
+      el.textContent = text || '';
+      el.className = text ? (type === 'ok' ? 'msg-ok' : 'msg-error') : '';
+    }
+
+    function slugSectorId(name) {
+      return encodeURIComponent(String(name || '').trim().toLocaleLowerCase('fr'));
+    }
+
+    async function seedDefaultsIfNeeded() {
+      const usersSnap = await getDocs(collection(db, 'users'));
+      if (usersSnap.empty) {
+        const batch = writeBatch(db);
+        DEFAULT_USERS.forEach(u => {
+          batch.set(doc(db, 'users', u.id), u);
+        });
+        await batch.commit();
       }
 
-      function initMapIfNeeded() {
-        if (map || typeof L === 'undefined') return;
-        try {
-          map = L.map('map').setView([48.6876372, -3.1784374], 15);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap'
-          }).addTo(map);
-          mapMarkers = L.featureGroup().addTo(map);
-        } catch (e) {
-          console.warn('Carte non initialisée :', e);
-        }
+      const sectorsSnap = await getDocs(collection(db, 'sectors'));
+      if (sectorsSnap.empty) {
+        const batch = writeBatch(db);
+        DEFAULT_SECTORS.forEach(name => {
+          batch.set(doc(db, 'sectors', slugSectorId(name)), { name });
+        });
+        await batch.commit();
+      }
+    }
+
+    async function loadUsersFromCloud() {
+      const snap = await getDocs(collection(db, 'users'));
+      const list = [];
+      snap.forEach(d => {
+        const u = d.data() || {};
+        list.push({
+          id: u.id || d.id,
+          name: u.name || d.id,
+          pin: String(u.pin || ''),
+          role: u.role === 'admin' ? 'admin' : 'user',
+          sector: String(u.sector || '').trim()
+        });
+      });
+      users = list.length > 0 ? list : [...DEFAULT_USERS];
+    }
+
+    async function saveUserToCloud(userObj) {
+      await setDoc(doc(db, 'users', userObj.id), {
+        id: userObj.id,
+        name: userObj.name,
+        pin: String(userObj.pin),
+        role: userObj.role === 'admin' ? 'admin' : 'user',
+        sector: String(userObj.sector || '').trim()
+      });
+    }
+
+    async function deleteUserFromCloud(userId) {
+      await deleteDoc(doc(db, 'users', userId));
+    }
+
+    async function loadSectorsFromCloud() {
+      const snap = await getDocs(collection(db, 'sectors'));
+      const names = [];
+      snap.forEach(d => {
+        const name = String(d.data()?.name || '').trim();
+        if (name) names.push(name);
+      });
+      sectors = names.length > 0 ? names.sort((a, b) => a.localeCompare(b, 'fr')) : [...DEFAULT_SECTORS];
+    }
+
+    async function ensureSectorExists(sectorName) {
+      const clean = String(sectorName || '').trim();
+      if (!clean) return;
+      if (!sectors.some(s => s.toLocaleLowerCase('fr') === clean.toLocaleLowerCase('fr'))) {
+        sectors.push(clean);
+        sectors.sort((a, b) => a.localeCompare(b, 'fr'));
+        await setDoc(doc(db, 'sectors', slugSectorId(clean)), { name: clean });
+      }
+    }
+
+    async function syncAllCloudData() {
+      if (!currentUser) return;
+      await loadUsersFromCloud();
+      await loadSectorsFromCloud();
+
+      const updatedSelf = users.find(u => u.id === currentUser.id);
+      if (updatedSelf) currentUser = updatedSelf;
+
+      const userTargetSnap = await getDoc(doc(db, 'userTargets', currentUser.id));
+      userTarget = userTargetSnap.exists() ? Number(userTargetSnap.data()?.targetQty || 0) : 0;
+
+      if (isAdmin()) {
+        const globalSnap = await getDoc(doc(db, 'config', 'global'));
+        globalTarget = globalSnap.exists() ? Number(globalSnap.data()?.globalTargetQty || 0) : 0;
+
+        const allSnap = await getDocs(collection(db, 'records'));
+        const allList = [];
+        allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
+        allCloudRecords = allList;
+        records = allList.filter(item => item.pompierId === currentUser.id);
+      } else {
+        const ownSnap = await getDocs(collection(db, 'records'));
+        const ownList = [];
+        ownSnap.forEach(d => {
+          const item = { id: d.id, ...d.data() };
+          if (item.pompierId === currentUser.id) ownList.push(item);
+        });
+        records = ownList;
+        allCloudRecords = ownList;
+      }
+    }
+
+    async function upsertRecordInCloud(item) {
+      await setDoc(doc(db, 'records', item.id), item);
+    }
+
+    async function deleteRecordInCloud(id) {
+      await deleteDoc(doc(db, 'records', id));
+    }
+
+    function applyRolePermissions() {
+      const admin = isAdmin();
+
+      const badge = $('currentRoleBadge');
+      badge.textContent = roleLabels[currentUser?.role || 'user'];
+      badge.className = 'role-badge ' + (admin ? 'role-admin' : 'role-user');
+
+      const sectorBadge = $('currentSectorBadge');
+      if (currentUser?.sector) {
+        sectorBadge.textContent = '📍 ' + currentUser.sector;
+        sectorBadge.classList.remove('hidden');
+      } else {
+        sectorBadge.classList.add('hidden');
       }
 
-      const today = () => {
-        const d = new Date();
-        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-      };
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.classList.toggle('hidden', !admin);
+      });
 
-      const money = n => Number(n || 0).toLocaleString('fr-FR', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      }) + ' €';
+      $('restrictedInfo').classList.toggle('hidden', admin);
+      $('globalTargetQty').readOnly = !admin;
+      $('globalTargetQty').title = admin ? '' : 'Réservé au rôle Admin';
 
-      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-      }[c]));
+      syncSectorInputLock();
+    }
 
-      const say = t => { $('message').textContent = t; };
+    function renderProfilesAdminList(knownSectorNames) {
+      if (!isAdmin()) return;
 
-      function sayAuth(text, type = 'error') {
-        const el = $('authMessage');
-        el.textContent = text || '';
-        el.className = text ? (type === 'ok' ? 'msg-ok' : 'msg-error') : '';
+      $('profilesList').innerHTML = users.map(u => {
+        const isSelf = currentUser && u.id === currentUser.id;
+        const sectorOptions = [
+          '<option value="">Aucun secteur par défaut</option>',
+          ...knownSectorNames.map(name =>
+            `<option value="${esc(name)}" ${u.sector === name ? 'selected' : ''}>${esc(name)}</option>`
+          )
+        ].join('');
+
+        return `
+          <div class="profile-item">
+            <div>
+              <strong>${esc(u.name)}</strong> <span class="muted">(${esc(u.id)})</span>
+              <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
+              ${u.sector ? `<span class="sector-badge">📍 ${esc(u.sector)}</span>` : ''}
+            </div>
+            <div class="actions" style="margin-top:0; align-items:center">
+              <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}" style="width:auto; padding:6px 9px; font-size:.82rem">
+                ${sectorOptions}
+              </select>
+              <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
+                ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
+              </button>
+              ${!isSelf ? `<button type="button" data-role-action="delete-user" data-id="${esc(u.id)}">Supprimer profil</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function computeGlobalStats(sourceRecords) {
+      let totalAddresses = 0;
+      let totalDone = 0;
+      let totalAbsent = 0;
+      let totalQty = 0;
+      let totalDon = 0;
+
+      const perUser = users.map(u => {
+        const list = sourceRecords.filter(x => x.pompierId === u.id);
+        const qty = list.reduce((s, x) => s + Number(x.qty || 0), 0);
+        const don = list.reduce((s, x) => s + Number(x.don || 0), 0);
+        const done = list.filter(x => x.status === 'done').length;
+        const absent = list.filter(x => x.status === 'absent').length;
+
+        totalAddresses += list.length;
+        totalDone += done;
+        totalAbsent += absent;
+        totalQty += qty;
+        totalDon += don;
+
+        return {
+          id: u.id,
+          name: u.name,
+          sector: u.sector,
+          addresses: list.length,
+          done,
+          absent,
+          qty,
+          don
+        };
+      });
+
+      return { totalAddresses, totalDone, totalAbsent, totalQty, totalDon, perUser };
+    }
+
+    function computeSectorStats(sourceRecords) {
+      const mapByKey = new Map();
+
+      sectors.forEach(s => {
+        const key = s.toLocaleLowerCase('fr');
+        if (!mapByKey.has(key)) {
+          mapByKey.set(key, { name: s, total: 0, done: 0, absent: 0, qty: 0, don: 0, pompiers: new Set() });
+        }
+      });
+
+      sourceRecords.forEach(item => {
+        const rawSector = String(item.sector || '').trim();
+        const name = rawSector || 'Sans secteur';
+        const key = name.toLocaleLowerCase('fr');
+        if (!mapByKey.has(key)) {
+          mapByKey.set(key, { name, total: 0, done: 0, absent: 0, qty: 0, don: 0, pompiers: new Set() });
+        }
+        const entry = mapByKey.get(key);
+        entry.total += 1;
+        if (item.status === 'done') entry.done += 1;
+        if (item.status === 'absent') entry.absent += 1;
+        entry.qty += Number(item.qty || 0);
+        entry.don += Number(item.don || 0);
+        if (item.pompierNom) entry.pompiers.add(item.pompierNom);
+      });
+
+      return Array.from(mapByKey.values()).sort((a, b) => {
+        if (a.name === 'Sans secteur') return 1;
+        if (b.name === 'Sans secteur') return -1;
+        return a.name.localeCompare(b.name, 'fr');
+      });
+    }
+
+    function syncSectorControls(sectorStats) {
+      const knownNames = Array.from(new Set([
+        ...sectors,
+        ...users.map(u => u.sector).filter(Boolean),
+        ...sectorStats.map(s => s.name).filter(n => n !== 'Sans secteur')
+      ])).sort((a, b) => a.localeCompare(b, 'fr'));
+
+      $('sectorsDatalist').innerHTML = isAdmin()
+        ? knownNames.map(name => `<option value="${esc(name)}"></option>`).join('')
+        : '';
+
+      $('sectorsChips').innerHTML = sectors.length
+        ? sectors.map(name => `<span class="breakdown-chip">📍 <strong>${esc(name)}</strong></span>`).join('')
+        : '<span class="muted">Aucun secteur enregistré.</span>';
+
+      const prevNewUserSector = $('newUserSector').value;
+      $('newUserSector').innerHTML = [
+        '<option value="">Aucun secteur par défaut</option>',
+        ...knownNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`)
+      ].join('');
+      if (Array.from($('newUserSector').options).some(o => o.value === prevNewUserSector)) {
+        $('newUserSector').value = prevNewUserSector;
       }
 
-      const recordsKeyForUser = userId => `calendriers_pompiers_records_${userId}`;
-      const targetKeyForUser = userId => `calendriers_pompiers_target_${userId}`;
+      const prevListSector = $('sectorFilter').value;
+      const prevMapSector = $('mapSectorFilter').value;
 
-      function loadUsers() {
-        try {
-          const parsed = JSON.parse(localStorage.getItem(USERS_KEY) || 'null');
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            users = parsed.map(u => ({
-              ...u,
-              role: u.role === 'admin' ? 'admin' : 'user',
-              sector: String(u.sector || '').trim()
-            }));
-            return;
-          }
-        } catch (e) {
-          console.warn('Lecture profils impossible :', e);
-        }
-        users = [...DEFAULT_USERS];
-        try {
-          localStorage.setItem(USERS_KEY, JSON.stringify(users));
-        } catch (e) {
-          console.warn('Écriture profils impossible :', e);
-        }
+      const optionsHtml = [
+        '<option value="all">Tous les secteurs</option>',
+        ...sectorStats.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`)
+      ].join('');
+
+      $('sectorFilter').innerHTML = optionsHtml;
+      $('mapSectorFilter').innerHTML = optionsHtml;
+
+      if (Array.from($('sectorFilter').options).some(o => o.value === prevListSector)) {
+        $('sectorFilter').value = prevListSector;
+      }
+      if (Array.from($('mapSectorFilter').options).some(o => o.value === prevMapSector)) {
+        $('mapSectorFilter').value = prevMapSector;
       }
 
-      function saveUsers() {
-        try {
-          localStorage.setItem(USERS_KEY, JSON.stringify(users));
-        } catch (e) {
-          say('Impossible d’enregistrer les profils.');
-        }
+      return knownNames;
+    }
+
+    function showAuthScreen() {
+      currentUser = null;
+      records = [];
+      allCloudRecords = [];
+      editing = null;
+      lastGPS = null;
+      try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+      $('mainApp').classList.add('hidden');
+      $('authView').classList.remove('hidden');
+      $('loginPin').value = '';
+      sayAuth('');
+    }
+
+    async function activateUserSession(user) {
+      currentUser = user;
+      try { localStorage.setItem(SESSION_KEY, user.id); } catch (_) {}
+      $('currentUserLabel').textContent = `${user.name} (${user.id})`;
+      $('sessionUserName').textContent = user.name;
+      applyRolePermissions();
+      await syncAllCloudData();
+      resetForm();
+      render();
+      initMapIfNeeded();
+      if (map) {
+        requestAnimationFrame(() => map.invalidateSize(true));
       }
+    }
 
-      function loadSectors() {
-        try {
-          const parsed = JSON.parse(localStorage.getItem(SECTORS_KEY) || 'null');
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            sectors = parsed.map(s => String(s).trim()).filter(Boolean);
-            return;
-          }
-        } catch (e) {
-          console.warn('Lecture secteurs impossible :', e);
+    async function geocodeAddress(query) {
+      try {
+        const url = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=1`;
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data.features && data.features.length > 0) {
+          const [lon, lat] = data.features[0].geometry.coordinates;
+          return { lat, lon };
         }
-        sectors = [...DEFAULT_SECTORS];
-        try {
-          localStorage.setItem(SECTORS_KEY, JSON.stringify(sectors));
-        } catch (e) {}
+      } catch (e) {
+        console.warn('Géocodage manuel ignoré :', e);
       }
+      return null;
+    }
 
-      function saveSectors() {
-        try {
-          localStorage.setItem(SECTORS_KEY, JSON.stringify(sectors));
-        } catch (e) {
-          say('Impossible d’enregistrer les secteurs.');
-        }
-      }
+    function renderMap() {
+      initMapIfNeeded();
+      if (!map || !mapMarkers) return;
 
-      function ensureSectorExists(sectorName) {
-        const clean = String(sectorName || '').trim();
-        if (!clean) return;
-        if (!sectors.some(s => s.toLocaleLowerCase('fr') === clean.toLocaleLowerCase('fr'))) {
-          sectors.push(clean);
-          sectors.sort((a, b) => a.localeCompare(b, 'fr'));
-          saveSectors();
-        }
-      }
+      mapMarkers.clearLayers();
+      const filter = $('mapFilter').value;
+      const sectorFilter = isAdmin() ? $('mapSectorFilter').value : 'all';
 
-      function migrateLegacyDataIfNeeded(user) {
-        const key = recordsKeyForUser(user.id);
-        if (localStorage.getItem(key) !== null) return;
+      const visibleRecords = records.filter(record => {
+        if (filter !== 'all' && record.status !== filter) return false;
+        const recSector = String(record.sector || '').trim() || 'Sans secteur';
+        if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
+        const lat = Number(record.lat);
+        const lon = Number(record.lon);
+        return Number.isFinite(lat) &&
+          Number.isFinite(lon) &&
+          Math.abs(lat) <= 90 &&
+          Math.abs(lon) <= 180 &&
+          !(lat === 0 && lon === 0);
+      });
 
-        try {
-          const oldRaw = localStorage.getItem(LEGACY_KEY);
-          if (oldRaw) {
-            const oldList = JSON.parse(oldRaw);
-            if (Array.isArray(oldList) && oldList.length > 0) {
-              const migrated = oldList.map(item => ({
-                ...item,
-                pompierId: item.pompierId || user.id,
-                pompierNom: item.pompierNom || user.name
-              }));
-              localStorage.setItem(key, JSON.stringify(migrated));
-            }
-          }
-          const oldTarget = localStorage.getItem(LEGACY_TARGET_KEY);
-          if (oldTarget !== null && localStorage.getItem(targetKeyForUser(user.id)) === null) {
-            localStorage.setItem(targetKeyForUser(user.id), oldTarget);
-          }
-        } catch (e) {
-          console.warn('Migration ignorée :', e);
-        }
-      }
-
-      function loadUserSessionData(user) {
-        migrateLegacyDataIfNeeded(user);
-        try {
-          const saved = JSON.parse(localStorage.getItem(recordsKeyForUser(user.id)) || '[]');
-          records = Array.isArray(saved) ? saved : [];
-        } catch (e) {
-          records = [];
-          say('Les données locales de ce profil n’ont pas pu être lues.');
-        }
-      }
-
-      function persist() {
-        if (!currentUser) return;
-        try {
-          localStorage.setItem(recordsKeyForUser(currentUser.id), JSON.stringify(records));
-        } catch (e) {
-          say('Impossible de sauvegarder dans ce navigateur. Télécharge une sauvegarde JSON.');
-        }
-      }
-
-      function applyRolePermissions() {
-        const admin = isAdmin();
-
-        const badge = $('currentRoleBadge');
-        badge.textContent = roleLabels[currentUser?.role || 'user'];
-        badge.className = 'role-badge ' + (admin ? 'role-admin' : 'role-user');
-
-        const sectorBadge = $('currentSectorBadge');
-        if (currentUser?.sector) {
-          sectorBadge.textContent = '📍 ' + currentUser.sector;
-          sectorBadge.classList.remove('hidden');
-        } else {
-          sectorBadge.classList.add('hidden');
-        }
-
-        document.querySelectorAll('.admin-only').forEach(el => {
-          el.classList.toggle('hidden', !admin);
+      visibleRecords.forEach(record => {
+        const color = mapColors[record.status] || '#6b7280';
+        const marker = L.circleMarker([Number(record.lat), Number(record.lon)], {
+          radius: 9,
+          color: color,
+          fillColor: color,
+          fillOpacity: 0.9,
+          weight: 2
         });
 
-        $('restrictedInfo').classList.toggle('hidden', admin);
-        $('globalTargetQty').readOnly = !admin;
-        $('globalTargetQty').title = admin ? '' : 'Réservé au rôle Admin';
+        const popup = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = record.addr || 'Adresse inconnue';
+        popup.appendChild(title);
 
-        syncSectorInputLock();
+        const details = document.createElement('p');
+        details.textContent =
+          'Statut : ' + (labels[record.status] || 'Inconnu') +
+          '\nCalendriers : ' + Number(record.qty || 0) +
+          '\nDon : ' + money(record.don) +
+          (record.pompierNom ? '\nPompier : ' + record.pompierNom : '');
+        details.style.whiteSpace = 'pre-line';
+        popup.appendChild(details);
+
+        if (isAdmin() && record.sector) {
+          const sector = document.createElement('p');
+          sector.textContent = 'Secteur : ' + record.sector;
+          popup.appendChild(sector);
+        }
+
+        marker.bindPopup(popup);
+        mapMarkers.addLayer(marker);
+      });
+
+      const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
+      $('mapStats').textContent =
+        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s)`;
+
+      if (!$('mapView').classList.contains('hidden') && mapMarkers.getLayers().length > 0) {
+        map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
       }
+    }
 
-      function renderProfilesAdminList(knownSectorNames) {
-        if (!isAdmin()) return;
+    function render() {
+      if (!currentUser) return;
 
-        $('profilesList').innerHTML = users.map(u => {
-          const isSelf = currentUser && u.id === currentUser.id;
-          const sectorOptions = [
-            '<option value="">Aucun secteur par défaut</option>',
-            ...knownSectorNames.map(name =>
-              `<option value="${esc(name)}" ${u.sector === name ? 'selected' : ''}>${esc(name)}</option>`
-            )
-          ].join('');
+      applyRolePermissions();
+      const sectorStats = isAdmin() ? computeSectorStats(allCloudRecords) : [];
+      const knownSectorNames = syncSectorControls(sectorStats);
 
+      const visited = records.filter(x => x.status === 'done').length;
+      $('total').textContent = records.length;
+      $('done').textContent = visited;
+      $('progress').textContent = (records.length ? Math.round(visited / records.length * 100) : 0) + ' %';
+
+      const distributed = records.reduce((a, x) => a + Number(x.qty || 0), 0);
+      $('qtyTotal').textContent = distributed;
+
+      const percent = userTarget > 0 ? Math.min(100, Math.round(distributed / userTarget * 100)) : 0;
+      $('targetQty').value = userTarget || '';
+      $('targetProgress').textContent = `${distributed} / ${userTarget} (${percent} %)`;
+      $('targetBar').style.width = percent + '%';
+
+      $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
+      $('absent').textContent = records.filter(x => x.status === 'absent').length;
+
+      if (isAdmin()) {
+        const globalStats = computeGlobalStats(allCloudRecords);
+        const globalPercent = globalTarget > 0
+          ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
+          : 0;
+
+        $('globalTargetQty').value = globalTarget || '';
+        $('globalTargetProgress').textContent = `${globalStats.totalQty} / ${globalTarget} (${globalPercent} %)`;
+        $('globalTargetBar').style.width = globalPercent + '%';
+        $('globalQtyTotal').textContent = globalStats.totalQty;
+        $('globalDonTotal').textContent = money(globalStats.totalDon);
+        $('globalTotal').textContent = globalStats.totalAddresses;
+        $('globalDone').textContent = globalStats.totalDone;
+        $('globalAbsent').textContent = globalStats.totalAbsent;
+
+        $('globalBreakdown').innerHTML = globalStats.perUser
+          .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
+          .join('');
+
+        $('sectorSummary').innerHTML = sectorStats.map(s => {
+          const pompiersText = s.pompiers.size > 0
+            ? Array.from(s.pompiers).join(', ')
+            : 'Aucun passage enregistré';
           return `
-            <div class="profile-item">
-              <div>
-                <strong>${esc(u.name)}</strong> <span class="muted">(${esc(u.id)})</span>
-                <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
-                ${u.sector ? `<span class="sector-badge">📍 ${esc(u.sector)}</span>` : ''}
+            <div class="sector-card">
+              <div class="sector-card-head">
+                <strong>📍 ${esc(s.name)}</strong>
+                <span class="pill">${s.qty} cal.</span>
               </div>
-              <div class="actions" style="margin-top:0; align-items:center">
-                <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}" style="width:auto; padding:6px 9px; font-size:.82rem">
-                  ${sectorOptions}
-                </select>
-                <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
-                  ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
-                </button>
-                ${!isSelf ? `<button type="button" data-role-action="delete-user" data-id="${esc(u.id)}">Supprimer profil</button>` : ''}
+              <div class="sector-metrics">
+                <strong>${esc(money(s.don))}</strong> · ${s.done} visitée(s) / ${s.total} fiche(s) · ${s.absent} absent(s)<br>
+                <span class="muted">Pompiers : ${esc(pompiersText)}</span>
               </div>
             </div>
           `;
         }).join('');
+      } else {
+        $('globalBreakdown').innerHTML = '';
+        $('sectorSummary').innerHTML = '';
       }
 
-      function getAllRecordsAcrossUsers() {
-        const all = [];
-        users.forEach(u => {
-          let list = [];
-          if (currentUser && u.id === currentUser.id) {
-            list = records;
-          } else {
-            try {
-              const parsed = JSON.parse(localStorage.getItem(recordsKeyForUser(u.id)) || '[]');
-              if (Array.isArray(parsed)) list = parsed;
-            } catch (e) {
-              list = [];
-            }
-          }
-          list.forEach(item => {
-            all.push({
-              ...item,
-              pompierId: item.pompierId || u.id,
-              pompierNom: item.pompierNom || u.name
-            });
-          });
-        });
-        return all;
+      const q = $('search').value.toLocaleLowerCase('fr');
+      const f = $('filter').value;
+      const sf = isAdmin() ? $('sectorFilter').value : 'all';
+
+      const rows = records
+        .filter(x => {
+          const recSector = String(x.sector || '').trim() || 'Sans secteur';
+          const searchableText = isAdmin()
+            ? (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || ''))
+            : (x.addr + ' ' + x.notes + ' ' + (x.pompierNom || ''));
+          return searchableText.toLocaleLowerCase('fr').includes(q) &&
+            (f === 'all' || x.status === f) &&
+            (sf === 'all' || recSector === sf);
+        })
+        .sort((a, b) =>
+          (isAdmin() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
+          a.addr.localeCompare(b.addr, 'fr')
+        );
+
+      $('count').textContent = rows.length + ' résultat(s)';
+      $('empty').classList.toggle('hidden', rows.length > 0);
+
+      $('list').innerHTML = rows.map(x => `
+        <article class="entry">
+          <div class="row" style="align-items:center">
+            <strong>${esc(x.addr)}</strong>
+            <span class="pill">${esc(labels[x.status])}</span>
+          </div>
+          <p class="muted">
+            ${isAdmin() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}
+          </p>
+          <p class="muted">
+            ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
+          </p>
+          ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
+          <div class="actions">
+            <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
+            <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
+            <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
+            <button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>
+          </div>
+        </article>
+      `).join('');
+
+      renderProfilesAdminList(knownSectorNames);
+      renderMap();
+    }
+
+    function resetForm() {
+      editing = null;
+      lastGPS = null;
+      $('form').reset();
+      $('date').value = today();
+      $('qty').value = 0;
+      $('don').value = 0;
+      $('formTitle').textContent = 'Ajouter une adresse';
+      $('submitBtn').textContent = "Ajouter l'adresse";
+      $('cancelBtn').classList.add('hidden');
+      $('coords').textContent = '';
+      syncSectorInputLock();
+    }
+
+    function download(content, type, name) {
+      const url = URL.createObjectURL(new Blob([content], { type }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    $('sectorForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const name = $('newSectorName').value.trim();
+      if (!name) return say('Veuillez saisir un nom de secteur.');
+      await ensureSectorExists(name);
+      if (!$('sector').value.trim()) $('sector').value = name;
+      $('newSectorName').value = '';
+      render();
+      say(`Secteur « ${name} » synchronisé dans Firestore.`);
+    });
+
+    $('adminSectorForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const name = $('adminNewSectorName').value.trim();
+      if (!name) return say('Veuillez saisir un nom de secteur.');
+      await ensureSectorExists(name);
+      $('adminNewSectorName').value = '';
+      render();
+      $('newUserSector').value = name;
+      say(`Secteur « ${name} » créé dans Firestore.`);
+    });
+
+    $('toggleLoginPin').addEventListener('click', () => {
+      const input = $('loginPin');
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      $('toggleLoginPin').textContent = isPassword ? 'Masquer' : 'Afficher';
+    });
+
+    $('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const idInput = $('loginId').value.trim().toLowerCase();
+      const pinInput = $('loginPin').value.trim();
+
+      if (!idInput || !pinInput) {
+        sayAuth('Veuillez saisir à la fois l’identifiant pompier et le code PIN.', 'error');
+        return;
       }
 
-      function computeGlobalStats(allRecords) {
-        let totalAddresses = 0;
-        let totalDone = 0;
-        let totalAbsent = 0;
-        let totalQty = 0;
-        let totalDon = 0;
+      $('loginSubmitBtn').disabled = true;
+      sayAuth('Connexion à Firestore en cours…', 'ok');
 
-        const perUser = users.map(u => {
-          const list = allRecords.filter(x => x.pompierId === u.id);
-          const qty = list.reduce((s, x) => s + Number(x.qty || 0), 0);
-          const don = list.reduce((s, x) => s + Number(x.don || 0), 0);
-          const done = list.filter(x => x.status === 'done').length;
-          const absent = list.filter(x => x.status === 'absent').length;
-
-          totalAddresses += list.length;
-          totalDone += done;
-          totalAbsent += absent;
-          totalQty += qty;
-          totalDon += don;
-
-          return {
-            id: u.id,
-            name: u.name,
-            sector: u.sector,
-            addresses: list.length,
-            done,
-            absent,
-            qty,
-            don
-          };
-        });
-
-        return {
-          totalAddresses,
-          totalDone,
-          totalAbsent,
-          totalQty,
-          totalDon,
-          perUser
-        };
-      }
-
-      function computeSectorStats(allRecords) {
-        const mapByKey = new Map();
-
-        sectors.forEach(s => {
-          const key = s.toLocaleLowerCase('fr');
-          if (!mapByKey.has(key)) {
-            mapByKey.set(key, {
-              name: s,
-              total: 0,
-              done: 0,
-              absent: 0,
-              qty: 0,
-              don: 0,
-              pompiers: new Set()
-            });
-          }
-        });
-
-        allRecords.forEach(item => {
-          const rawSector = String(item.sector || '').trim();
-          const name = rawSector || 'Sans secteur';
-          const key = name.toLocaleLowerCase('fr');
-          if (!mapByKey.has(key)) {
-            mapByKey.set(key, {
-              name,
-              total: 0,
-              done: 0,
-              absent: 0,
-              qty: 0,
-              don: 0,
-              pompiers: new Set()
-            });
-          }
-          const entry = mapByKey.get(key);
-          entry.total += 1;
-          if (item.status === 'done') entry.done += 1;
-          if (item.status === 'absent') entry.absent += 1;
-          entry.qty += Number(item.qty || 0);
-          entry.don += Number(item.don || 0);
-          if (item.pompierNom) entry.pompiers.add(item.pompierNom);
-        });
-
-        return Array.from(mapByKey.values()).sort((a, b) => {
-          if (a.name === 'Sans secteur') return 1;
-          if (b.name === 'Sans secteur') return -1;
-          return a.name.localeCompare(b.name, 'fr');
-        });
-      }
-
-      function syncSectorControls(sectorStats) {
-        const knownNames = Array.from(new Set([
-          ...sectors,
-          ...users.map(u => u.sector).filter(Boolean),
-          ...sectorStats.map(s => s.name).filter(n => n !== 'Sans secteur')
-        ])).sort((a, b) => a.localeCompare(b, 'fr'));
-
-        if (isAdmin()) {
-          $('sectorsDatalist').innerHTML = knownNames
-            .map(name => `<option value="${esc(name)}"></option>`)
-            .join('');
-        } else {
-          $('sectorsDatalist').innerHTML = '';
-        }
-
-        $('sectorsChips').innerHTML = sectors.length
-          ? sectors.map(name => `<span class="breakdown-chip">📍 <strong>${esc(name)}</strong></span>`).join('')
-          : '<span class="muted">Aucun secteur enregistré.</span>';
-
-        const prevNewUserSector = $('newUserSector').value;
-        $('newUserSector').innerHTML = [
-          '<option value="">Aucun secteur par défaut</option>',
-          ...knownNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`)
-        ].join('');
-        if (Array.from($('newUserSector').options).some(o => o.value === prevNewUserSector)) {
-          $('newUserSector').value = prevNewUserSector;
-        }
-
-        const prevListSector = $('sectorFilter').value;
-        const prevMapSector = $('mapSectorFilter').value;
-
-        const optionsHtml = [
-          '<option value="all">Tous les secteurs</option>',
-          ...sectorStats.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`)
-        ].join('');
-
-        $('sectorFilter').innerHTML = optionsHtml;
-        $('mapSectorFilter').innerHTML = optionsHtml;
-
-        if (Array.from($('sectorFilter').options).some(o => o.value === prevListSector)) {
-          $('sectorFilter').value = prevListSector;
-        }
-        if (Array.from($('mapSectorFilter').options).some(o => o.value === prevMapSector)) {
-          $('mapSectorFilter').value = prevMapSector;
-        }
-
-        return knownNames;
-      }
-
-      function showAuthScreen() {
-        currentUser = null;
-        records = [];
-        editing = null;
-        lastGPS = null;
-        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
-        $('mainApp').classList.add('hidden');
-        $('authView').classList.remove('hidden');
-        $('loginPin').value = '';
-        sayAuth('');
-      }
-
-      function activateUserSession(user) {
-        currentUser = user;
-        try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
-        $('currentUserLabel').textContent = `${user.name} (${user.id})`;
-        $('sessionUserName').textContent = user.name;
-        applyRolePermissions();
-        loadUserSessionData(user);
-        resetForm();
-        render();
-        initMapIfNeeded();
-        if (map) {
-          requestAnimationFrame(() => map.invalidateSize(true));
-        }
-      }
-
-      async function geocodeAddress(query) {
-        try {
-          const url = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=1`;
-          const res = await fetch(url);
-          if (!res.ok) return null;
-          const data = await res.json();
-          if (data.features && data.features.length > 0) {
-            const [lon, lat] = data.features[0].geometry.coordinates;
-            return { lat, lon };
-          }
-        } catch (e) {
-          console.warn('Géocodage manuel ignoré :', e);
-        }
-        return null;
-      }
-
-      function renderMap() {
-        initMapIfNeeded();
-        if (!map || !mapMarkers) return;
-
-        mapMarkers.clearLayers();
-        const filter = $('mapFilter').value;
-        const sectorFilter = isAdmin() ? $('mapSectorFilter').value : 'all';
-
-        const visibleRecords = records.filter(record => {
-          if (filter !== 'all' && record.status !== filter) return false;
-          const recSector = String(record.sector || '').trim() || 'Sans secteur';
-          if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
-          const lat = Number(record.lat);
-          const lon = Number(record.lon);
-          return Number.isFinite(lat) &&
-            Number.isFinite(lon) &&
-            Math.abs(lat) <= 90 &&
-            Math.abs(lon) <= 180 &&
-            !(lat === 0 && lon === 0);
-        });
-
-        visibleRecords.forEach(record => {
-          const color = mapColors[record.status] || '#6b7280';
-          const marker = L.circleMarker([Number(record.lat), Number(record.lon)], {
-            radius: 9,
-            color: color,
-            fillColor: color,
-            fillOpacity: 0.9,
-            weight: 2
-          });
-
-          const popup = document.createElement('div');
-          const title = document.createElement('strong');
-          title.textContent = record.addr || 'Adresse inconnue';
-          popup.appendChild(title);
-
-          const details = document.createElement('p');
-          details.textContent =
-            'Statut : ' + (labels[record.status] || 'Inconnu') +
-            '\nCalendriers : ' + Number(record.qty || 0) +
-            '\nDon : ' + money(record.don) +
-            (record.pompierNom ? '\nPompier : ' + record.pompierNom : '');
-          details.style.whiteSpace = 'pre-line';
-          popup.appendChild(details);
-
-          if (isAdmin() && record.sector) {
-            const sector = document.createElement('p');
-            sector.textContent = 'Secteur : ' + record.sector;
-            popup.appendChild(sector);
-          }
-
-          marker.bindPopup(popup);
-          mapMarkers.addLayer(marker);
-        });
-
-        const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
-        $('mapStats').textContent =
-          `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s)`;
-
-        if (!$('mapView').classList.contains('hidden') && mapMarkers.getLayers().length > 0) {
-          map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
-        }
-      }
-
-      function render() {
-        if (!currentUser) return;
-
-        applyRolePermissions();
-        const allRecords = isAdmin() ? getAllRecordsAcrossUsers() : records;
-        const sectorStats = isAdmin() ? computeSectorStats(allRecords) : [];
-        const knownSectorNames = syncSectorControls(sectorStats);
-
-        const visited = records.filter(x => x.status === 'done').length;
-        $('total').textContent = records.length;
-        $('done').textContent = visited;
-        $('progress').textContent = (records.length ? Math.round(visited / records.length * 100) : 0) + ' %';
-
-        const distributed = records.reduce((a, x) => a + Number(x.qty || 0), 0);
-        $('qtyTotal').textContent = distributed;
-
-        let target = 0;
-        try { target = Number(localStorage.getItem(targetKeyForUser(currentUser.id)) || 0); } catch (_) {}
-        const percent = target > 0 ? Math.min(100, Math.round(distributed / target * 100)) : 0;
-
-        $('targetQty').value = target || '';
-        $('targetProgress').textContent = `${distributed} / ${target} (${percent} %)`;
-        $('targetBar').style.width = percent + '%';
-
-        $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
-        $('absent').textContent = records.filter(x => x.status === 'absent').length;
-
-        if (isAdmin()) {
-          const globalStats = computeGlobalStats(allRecords);
-          let globalTarget = 0;
-          try { globalTarget = Number(localStorage.getItem(GLOBAL_TARGET_KEY) || 0); } catch (_) {}
-          const globalPercent = globalTarget > 0
-            ? Math.min(100, Math.round(globalStats.totalQty / globalTarget * 100))
-            : 0;
-
-          $('globalTargetQty').value = globalTarget || '';
-          $('globalTargetProgress').textContent = `${globalStats.totalQty} / ${globalTarget} (${globalPercent} %)`;
-          $('globalTargetBar').style.width = globalPercent + '%';
-          $('globalQtyTotal').textContent = globalStats.totalQty;
-          $('globalDonTotal').textContent = money(globalStats.totalDon);
-          $('globalTotal').textContent = globalStats.totalAddresses;
-          $('globalDone').textContent = globalStats.totalDone;
-          $('globalAbsent').textContent = globalStats.totalAbsent;
-
-          $('globalBreakdown').innerHTML = globalStats.perUser
-            .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
-            .join('');
-
-          $('sectorSummary').innerHTML = sectorStats.map(s => {
-            const pompiersText = s.pompiers.size > 0
-              ? Array.from(s.pompiers).join(', ')
-              : 'Aucun passage enregistré';
-            return `
-              <div class="sector-card">
-                <div class="sector-card-head">
-                  <strong>📍 ${esc(s.name)}</strong>
-                  <span class="pill">${s.qty} cal.</span>
-                </div>
-                <div class="sector-metrics">
-                  <strong>${esc(money(s.don))}</strong> · ${s.done} visitée(s) / ${s.total} fiche(s) · ${s.absent} absent(s)<br>
-                  <span class="muted">Pompiers : ${esc(pompiersText)}</span>
-                </div>
-              </div>
-            `;
-          }).join('');
-        } else {
-          $('globalBreakdown').innerHTML = '';
-          $('sectorSummary').innerHTML = '';
-        }
-
-        const q = $('search').value.toLocaleLowerCase('fr');
-        const f = $('filter').value;
-        const sf = isAdmin() ? $('sectorFilter').value : 'all';
-
-        const rows = records
-          .filter(x => {
-            const recSector = String(x.sector || '').trim() || 'Sans secteur';
-            const searchableText = isAdmin()
-              ? (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || ''))
-              : (x.addr + ' ' + x.notes + ' ' + (x.pompierNom || ''));
-            return searchableText.toLocaleLowerCase('fr').includes(q) &&
-              (f === 'all' || x.status === f) &&
-              (sf === 'all' || recSector === sf);
-          })
-          .sort((a, b) =>
-            (isAdmin() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
-            a.addr.localeCompare(b.addr, 'fr')
-          );
-
-        $('count').textContent = rows.length + ' résultat(s)';
-        $('empty').classList.toggle('hidden', rows.length > 0);
-
-        $('list').innerHTML = rows.map(x => `
-          <article class="entry">
-            <div class="row" style="align-items:center">
-              <strong>${esc(x.addr)}</strong>
-              <span class="pill">${esc(labels[x.status])}</span>
-            </div>
-            <p class="muted">
-              ${isAdmin() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}
-            </p>
-            <p class="muted">
-              ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
-            </p>
-            ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
-            <div class="actions">
-              <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
-              <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
-              <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
-              <button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>
-            </div>
-          </article>
-        `).join('');
-
-        renderProfilesAdminList(knownSectorNames);
-        renderMap();
-      }
-
-      function resetForm() {
-        editing = null;
-        lastGPS = null;
-        $('form').reset();
-        $('date').value = today();
-        $('qty').value = 0;
-        $('don').value = 0;
-        $('formTitle').textContent = 'Ajouter une adresse';
-        $('submitBtn').textContent = "Ajouter l'adresse";
-        $('cancelBtn').classList.add('hidden');
-        $('coords').textContent = '';
-        syncSectorInputLock();
-      }
-
-      function download(content, type, name) {
-        const url = URL.createObjectURL(new Blob([content], { type }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-      }
-
-      $('sectorForm').addEventListener('submit', e => {
-        e.preventDefault();
-        if (!isAdmin()) {
-          say('Action réservée aux utilisateurs Admin.');
-          return;
-        }
-        const name = $('newSectorName').value.trim();
-        if (!name) {
-          say('Veuillez saisir un nom de secteur.');
-          return;
-        }
-        ensureSectorExists(name);
-        if (!$('sector').value.trim()) {
-          $('sector').value = name;
-        }
-        $('newSectorName').value = '';
-        render();
-        say(`Secteur « ${name} » ajouté.`);
-      });
-
-      $('adminSectorForm').addEventListener('submit', e => {
-        e.preventDefault();
-        if (!isAdmin()) {
-          say('Action réservée aux utilisateurs Admin.');
-          return;
-        }
-        const name = $('adminNewSectorName').value.trim();
-        if (!name) {
-          say('Veuillez saisir un nom de secteur.');
-          return;
-        }
-        ensureSectorExists(name);
-        $('adminNewSectorName').value = '';
-        render();
-        $('newUserSector').value = name;
-        say(`Secteur « ${name} » créé et prêt à être attribué.`);
-      });
-
-      $('toggleLoginPin').addEventListener('click', () => {
-        const input = $('loginPin');
-        const isPassword = input.type === 'password';
-        input.type = isPassword ? 'text' : 'password';
-        $('toggleLoginPin').textContent = isPassword ? 'Masquer' : 'Afficher';
-      });
-
-      $('loginForm').addEventListener('submit', e => {
-        e.preventDefault();
-        const idInput = $('loginId').value.trim().toLowerCase();
-        const pinInput = $('loginPin').value.trim();
-
-        if (!idInput || !pinInput) {
-          sayAuth('Veuillez saisir à la fois l’identifiant pompier et le code PIN.', 'error');
-          return;
-        }
+      try {
+        await seedDefaultsIfNeeded();
+        await loadUsersFromCloud();
 
         const userMatch = users.find(u => u.id.toLowerCase() === idInput);
         if (!userMatch) {
-          sayAuth(`Identifiant « ${idInput} » introuvable (test : admin, pompier1 ou pompier2).`, 'error');
+          sayAuth(`Identifiant « ${idInput} » introuvable.`, 'error');
           return;
         }
-
         if (String(userMatch.pin) !== pinInput) {
           sayAuth(`Identifiant reconnu (${userMatch.name}), mais le code PIN est incorrect.`, 'error');
           return;
         }
 
-        sayAuth(`Connexion réussie (${userMatch.name})…`, 'ok');
-        try {
-          activateUserSession(userMatch);
-        } catch (err) {
-          sayAuth(`Connexion validée mais alerte affichage : ${err.message}`, 'error');
-        } finally {
-          $('authView').classList.add('hidden');
-          $('mainApp').classList.remove('hidden');
-          sayAuth('', 'ok');
-        }
-      });
+        await activateUserSession(userMatch);
+        $('authView').classList.add('hidden');
+        $('mainApp').classList.remove('hidden');
+        sayAuth('', 'ok');
+        say('Connecté et synchronisé avec Firestore.');
+      } catch (err) {
+        sayAuth(`Erreur Firestore : ${err.message}`, 'error');
+      } finally {
+        $('loginSubmitBtn').disabled = false;
+      }
+    });
 
-      $('registerForm').addEventListener('submit', e => {
-        e.preventDefault();
-        if (!isAdmin()) {
-          say('Action réservée aux utilisateurs Admin.');
-          return;
-        }
+    $('registerForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
 
-        const idClean = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-        const nameClean = $('newName').value.trim();
-        const pinClean = $('newPin').value.trim();
-        const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
-        const sectorClean = $('newUserSector').value.trim();
+      const idClean = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      const nameClean = $('newName').value.trim();
+      const pinClean = $('newPin').value.trim();
+      const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
+      const sectorClean = $('newUserSector').value.trim();
 
-        if (!idClean) {
-          say('Veuillez saisir un identifiant valide (lettres, chiffres, tirets).');
-          return;
-        }
-        if (!nameClean) {
-          say('Veuillez saisir un nom affiché.');
-          return;
-        }
-        if (pinClean.length < 4) {
-          say('Le code PIN doit contenir au moins 4 caractères.');
-          return;
-        }
-        if (users.some(u => u.id.toLowerCase() === idClean)) {
-          say(`L’identifiant « ${idClean} » existe déjà.`);
-          return;
-        }
+      if (!idClean) return say('Veuillez saisir un identifiant valide.');
+      if (!nameClean) return say('Veuillez saisir un nom affiché.');
+      if (pinClean.length < 4) return say('Le code PIN doit contenir au moins 4 caractères.');
+      if (users.some(u => u.id.toLowerCase() === idClean)) {
+        return say(`L’identifiant « ${idClean} » existe déjà.`);
+      }
 
-        if (sectorClean) ensureSectorExists(sectorClean);
-        users.push({ id: idClean, name: nameClean, pin: pinClean, role: roleClean, sector: sectorClean });
-        saveUsers();
+      try {
+        if (sectorClean) await ensureSectorExists(sectorClean);
+        const newUser = { id: idClean, name: nameClean, pin: pinClean, role: roleClean, sector: sectorClean };
+        await saveUserToCloud(newUser);
+        users.push(newUser);
         $('registerForm').reset();
         render();
-        say(`Profil « ${nameClean} » (${roleLabels[roleClean]}${sectorClean ? ' · ' + sectorClean : ''}) créé.`);
-      });
+        say(`Profil « ${nameClean} » enregistré dans Firestore.`);
+      } catch (err) {
+        say('Erreur création profil : ' + err.message);
+      }
+    });
 
-      $('profilesList').addEventListener('click', e => {
-        if (!isAdmin()) return;
-        const btn = e.target.closest('button[data-role-action]');
-        if (!btn) return;
-        const targetUser = users.find(u => u.id === btn.dataset.id);
-        if (!targetUser) return;
+    $('profilesList').addEventListener('click', async e => {
+      if (!isAdmin()) return;
+      const btn = e.target.closest('button[data-role-action]');
+      if (!btn) return;
+      const targetUser = users.find(u => u.id === btn.dataset.id);
+      if (!targetUser) return;
 
+      try {
         if (btn.dataset.roleAction === 'toggle-role') {
           targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
-          saveUsers();
+          await saveUserToCloud(targetUser);
           render();
           say(`Rôle de ${targetUser.name} mis à jour : ${roleLabels[targetUser.role]}.`);
         } else if (btn.dataset.roleAction === 'delete-user') {
           if (targetUser.id === currentUser.id) return;
           if (!confirm(`Supprimer le profil ${targetUser.name} ?`)) return;
+          await deleteUserFromCloud(targetUser.id);
           users = users.filter(u => u.id !== targetUser.id);
-          saveUsers();
           render();
           say(`Profil ${targetUser.name} supprimé.`);
         }
-      });
+      } catch (err) {
+        say('Erreur mise à jour profil : ' + err.message);
+      }
+    });
 
-      $('profilesList').addEventListener('change', e => {
-        if (!isAdmin()) return;
-        const select = e.target.closest('select[data-role-action="change-sector"]');
-        if (!select) return;
-        const targetUser = users.find(u => u.id === select.dataset.id);
-        if (!targetUser) return;
+    $('profilesList').addEventListener('change', async e => {
+      if (!isAdmin()) return;
+      const select = e.target.closest('select[data-role-action="change-sector"]');
+      if (!select) return;
+      const targetUser = users.find(u => u.id === select.dataset.id);
+      if (!targetUser) return;
 
+      try {
         targetUser.sector = select.value.trim();
-        saveUsers();
+        await saveUserToCloud(targetUser);
         if (currentUser && targetUser.id === currentUser.id) {
           currentUser.sector = targetUser.sector;
-          if (!editing) {
-            $('sector').value = targetUser.sector;
-          }
+          if (!editing) $('sector').value = targetUser.sector;
         }
         render();
         say(`Secteur de ${targetUser.name} mis à jour : ${targetUser.sector || 'Aucun'}.`);
-      });
+      } catch (err) {
+        say('Erreur mise à jour secteur : ' + err.message);
+      }
+    });
 
-      $('logoutBtn').addEventListener('click', showAuthScreen);
-
-      $('listToggle').addEventListener('click', () => {
-        const content = $('addressListContent');
-        const opening = content.classList.contains('hidden');
-        content.classList.toggle('hidden', !opening);
-        $('listToggle').textContent = opening ? 'Masquer les adresses' : 'Afficher les adresses';
-        $('listToggle').setAttribute('aria-expanded', String(opening));
-        if (opening) $('search').focus({ preventScroll: true });
-      });
-
-      $('homeTab').addEventListener('click', () => {
-        $('homeView').classList.remove('hidden');
-        $('mapView').classList.add('hidden');
-        $('homeTab').classList.add('active');
-        $('mapTab').classList.remove('active');
-      });
-
-      $('mapTab').addEventListener('click', () => {
-        $('homeView').classList.add('hidden');
-        $('mapView').classList.remove('hidden');
-        $('homeTab').classList.remove('active');
-        $('mapTab').classList.add('active');
-        initMapIfNeeded();
-        if (map) {
-          requestAnimationFrame(() => {
-            map.invalidateSize(true);
-            renderMap();
-          });
-        }
-      });
-
-      $('mapFilter').addEventListener('change', renderMap);
-      $('mapSectorFilter').addEventListener('change', renderMap);
-
-      $('targetQty').addEventListener('change', () => {
-        if (!currentUser) return;
-        const value = Math.max(0, Number($('targetQty').value) || 0);
-        try { localStorage.setItem(targetKeyForUser(currentUser.id), value); } catch (_) {}
+    $('refreshBtn').addEventListener('click', async () => {
+      if (!currentUser) return;
+      $('refreshBtn').disabled = true;
+      try {
+        await syncAllCloudData();
         render();
-      });
+        say('Données synchronisées avec Firestore.');
+      } catch (err) {
+        say('Erreur synchronisation : ' + err.message);
+      } finally {
+        $('refreshBtn').disabled = false;
+      }
+    });
 
-      $('globalTargetQty').addEventListener('change', () => {
-        if (!isAdmin()) {
-          say('Seul un Admin peut modifier l’objectif global.');
-          render();
-          return;
-        }
-        const value = Math.max(0, Number($('globalTargetQty').value) || 0);
-        try { localStorage.setItem(GLOBAL_TARGET_KEY, value); } catch (_) {}
+    $('logoutBtn').addEventListener('click', showAuthScreen);
+
+    $('listToggle').addEventListener('click', () => {
+      const content = $('addressListContent');
+      const opening = content.classList.contains('hidden');
+      content.classList.toggle('hidden', !opening);
+      $('listToggle').textContent = opening ? 'Masquer les adresses' : 'Afficher les adresses';
+      $('listToggle').setAttribute('aria-expanded', String(opening));
+      if (opening) $('search').focus({ preventScroll: true });
+    });
+
+    $('homeTab').addEventListener('click', () => {
+      $('homeView').classList.remove('hidden');
+      $('mapView').classList.add('hidden');
+      $('homeTab').classList.add('active');
+      $('mapTab').classList.remove('active');
+    });
+
+    $('mapTab').addEventListener('click', () => {
+      $('homeView').classList.add('hidden');
+      $('mapView').classList.remove('hidden');
+      $('homeTab').classList.remove('active');
+      $('mapTab').classList.add('active');
+      initMapIfNeeded();
+      if (map) {
+        requestAnimationFrame(() => {
+          map.invalidateSize(true);
+          renderMap();
+        });
+      }
+    });
+
+    $('mapFilter').addEventListener('change', renderMap);
+    $('mapSectorFilter').addEventListener('change', renderMap);
+
+    $('targetQty').addEventListener('change', async () => {
+      if (!currentUser) return;
+      userTarget = Math.max(0, Number($('targetQty').value) || 0);
+      try {
+        await setDoc(doc(db, 'userTargets', currentUser.id), { targetQty: userTarget });
         render();
-      });
+        say('Objectif personnel enregistré.');
+      } catch (err) {
+        say('Erreur objectif perso : ' + err.message);
+      }
+    });
 
-      $('gpsBtn').addEventListener('click', () => {
-        if (!navigator.geolocation) {
-          $('gpsMessage').textContent = 'La géolocalisation n’est pas disponible dans ce navigateur.';
-          return;
-        }
-        $('gpsBtn').disabled = true;
-        $('gpsMessage').textContent = 'Recherche de la position GPS…';
+    $('globalTargetQty').addEventListener('change', async () => {
+      if (!isAdmin()) {
+        say('Seul un Admin peut modifier l’objectif global.');
+        render();
+        return;
+      }
+      globalTarget = Math.max(0, Number($('globalTargetQty').value) || 0);
+      try {
+        await setDoc(doc(db, 'config', 'global'), { globalTargetQty: globalTarget });
+        render();
+        say('Objectif global enregistré.');
+      } catch (err) {
+        say('Erreur objectif global : ' + err.message);
+      }
+    });
 
-        navigator.geolocation.getCurrentPosition(async p => {
-          const { latitude: lat, longitude: lon, accuracy } = p.coords;
-          lastGPS = { lat, lon };
-          $('coords').textContent = `Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
-          $('gpsMessage').textContent = 'Position obtenue. Recherche de l’adresse postale…';
+    $('gpsBtn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        $('gpsMessage').textContent = 'La géolocalisation n’est pas disponible dans ce navigateur.';
+        return;
+      }
+      $('gpsBtn').disabled = true;
+      $('gpsMessage').textContent = 'Recherche de la position GPS…';
 
-          try {
-            const ignUrl = `https://data.geopf.fr/geocodage/reverse?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}&index=address&limit=5`;
-            const ignResponse = await fetch(ignUrl);
-            if (!ignResponse.ok) throw Error('IGN indisponible');
+      navigator.geolocation.getCurrentPosition(async p => {
+        const { latitude: lat, longitude: lon, accuracy } = p.coords;
+        lastGPS = { lat, lon };
+        $('coords').textContent = `Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
+        $('gpsMessage').textContent = 'Position obtenue. Recherche de l’adresse postale…';
 
-            const ignData = await ignResponse.json();
-            const candidates = (ignData.features || [])
-              .filter(f => f.properties?.type === 'housenumber')
-              .sort((a, b) => (a.properties.distance ?? Infinity) - (b.properties.distance ?? Infinity));
+        try {
+          const ignUrl = `https://data.geopf.fr/geocodage/reverse?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}&index=address&limit=5`;
+          const ignResponse = await fetch(ignUrl);
+          if (!ignResponse.ok) throw Error('IGN indisponible');
 
-            let address = '';
-            let city = '';
+          const ignData = await ignResponse.json();
+          const candidates = (ignData.features || [])
+            .filter(f => f.properties?.type === 'housenumber')
+            .sort((a, b) => (a.properties.distance ?? Infinity) - (b.properties.distance ?? Infinity));
 
-            if (candidates.length) {
-              const prop = candidates[0].properties;
-              address = prop.label || prop.name;
-              city = prop.city || '';
-              $('gpsMessage').textContent = `Adresse la plus proche trouvée à ${Math.round(prop.distance)} m : vérifie-la avant de l’enregistrer.`;
-            } else {
-              const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=jsonv2&addressdetails=1&accept-language=fr&zoom=18`;
-              const response = await fetch(url);
-              if (!response.ok) throw Error('Service indisponible');
+          let address = '';
+          let city = '';
 
-              const d = await response.json();
-              const a = d.address || {};
-              const number = a.house_number || '';
-              const road = a.road || a.residential || a.pedestrian || a.footway || a.path || a.track || a.service || a.living_street || a.unclassified || '';
-              const street = [number, road].filter(Boolean).join(' ');
-              city = a.city || a.town || a.village || a.municipality || a.hamlet || '';
-              address = [street, a.postcode, city, a.state].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+          if (candidates.length) {
+            const prop = candidates[0].properties;
+            address = prop.label || prop.name;
+            city = prop.city || '';
+            $('gpsMessage').textContent = `Adresse la plus proche trouvée à ${Math.round(prop.distance)} m : vérifie-la avant de l’enregistrer.`;
+          } else {
+            const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=jsonv2&addressdetails=1&accept-language=fr&zoom=18`;
+            const response = await fetch(url);
+            if (!response.ok) throw Error('Service indisponible');
 
-              if (!address) throw Error('Adresse introuvable');
-              $('gpsMessage').textContent = 'Adresse trouvée par OpenStreetMap : vérifie-la avant de l’enregistrer.';
-            }
+            const d = await response.json();
+            const a = d.address || {};
+            const number = a.house_number || '';
+            const road = a.road || a.residential || a.pedestrian || a.footway || a.path || a.track || a.service || a.living_street || a.unclassified || '';
+            const street = [number, road].filter(Boolean).join(' ');
+            city = a.city || a.town || a.village || a.municipality || a.hamlet || '';
+            address = [street, a.postcode, city, a.state].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
 
             if (!address) throw Error('Adresse introuvable');
-            $('address').value = address;
-            if (isAdmin() && !$('sector').value) {
-              $('sector').value = city;
-            }
-            syncSectorInputLock();
-
-            if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr'))) {
-              $('gpsMessage').textContent = '⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.';
-            }
-          } catch (e) {
-            $('gpsMessage').textContent = 'Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
+            $('gpsMessage').textContent = 'Adresse trouvée par OpenStreetMap : vérifie-la avant de l’enregistrer.';
           }
-          $('gpsBtn').disabled = false;
-        }, e => {
-          $('gpsMessage').textContent = e.code === 1
-            ? 'Autorisation refusée : active la localisation dans les réglages.'
-            : 'Position GPS indisponible ou délai dépassé.';
-          $('gpsBtn').disabled = false;
-        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-      });
 
-      $('form').addEventListener('submit', async e => {
-        e.preventDefault();
-        if (!currentUser) return;
-        const addr = $('address').value.trim();
-        if (!addr) return;
+          if (!address) throw Error('Adresse introuvable');
+          $('address').value = address;
+          if (isAdmin() && !$('sector').value) $('sector').value = city;
+          syncSectorInputLock();
 
-        const duplicate = records.find(x => x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') && x.id !== editing);
-        if (duplicate && !confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?')) return;
+          if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr'))) {
+            $('gpsMessage').textContent = '⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.';
+          }
+        } catch (e) {
+          $('gpsMessage').textContent = 'Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
+        }
+        $('gpsBtn').disabled = false;
+      }, e => {
+        $('gpsMessage').textContent = e.code === 1
+          ? 'Autorisation refusée : active la localisation dans les réglages.'
+          : 'Position GPS indisponible ou délai dépassé.';
+        $('gpsBtn').disabled = false;
+      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
 
-        const sectorClean = isAdmin()
-          ? $('sector').value.trim()
-          : String(currentUser.sector || '').trim();
+    $('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const addr = $('address').value.trim();
+      if (!addr) return;
 
+      const duplicate = records.find(x => x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') && x.id !== editing);
+      if (duplicate && !confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?')) return;
+
+      const sectorClean = isAdmin()
+        ? $('sector').value.trim()
+        : String(currentUser.sector || '').trim();
+
+      const old = records.find(x => x.id === editing);
+      let lat = lastGPS?.lat ?? old?.lat ?? null;
+      let lon = lastGPS?.lon ?? old?.lon ?? null;
+
+      $('submitBtn').disabled = true;
+      try {
         if (isAdmin() && sectorClean) {
-          ensureSectorExists(sectorClean);
+          await ensureSectorExists(sectorClean);
         }
 
-        const old = records.find(x => x.id === editing);
-        let lat = lastGPS?.lat ?? old?.lat ?? null;
-        let lon = lastGPS?.lon ?? old?.lon ?? null;
-
         if (lat === null || lon === null) {
-          $('submitBtn').disabled = true;
           const query = [addr, sectorClean].filter(Boolean).join(', ');
           const geo = await geocodeAddress(query);
           if (geo) {
             lat = geo.lat;
             lon = geo.lon;
           }
-          $('submitBtn').disabled = false;
         }
 
         const item = {
@@ -1579,26 +1565,35 @@
           lon
         };
 
+        await upsertRecordInCloud(item);
+
         if (editing) {
           records = records.map(x => x.id === editing ? item : x);
+          allCloudRecords = allCloudRecords.map(x => x.id === editing ? item : x);
         } else {
           records.push(item);
+          allCloudRecords.push(item);
         }
 
-        persist();
         resetForm();
         render();
-        say('Adresse enregistrée.');
-      });
+        say('Adresse enregistrée dans Firestore.');
+      } catch (err) {
+        say('Erreur enregistrement : ' + err.message);
+      } finally {
+        $('submitBtn').disabled = false;
+      }
+    });
 
-      $('cancelBtn').addEventListener('click', resetForm);
+    $('cancelBtn').addEventListener('click', resetForm);
 
-      $('list').addEventListener('click', e => {
-        const b = e.target.closest('button[data-action]');
-        if (!b) return;
-        const x = records.find(v => v.id === b.dataset.id);
-        if (!x) return;
+    $('list').addEventListener('click', async e => {
+      const b = e.target.closest('button[data-action]');
+      if (!b) return;
+      const x = records.find(v => v.id === b.dataset.id);
+      if (!x) return;
 
+      try {
         if (b.dataset.action === 'edit') {
           editing = x.id;
           $('address').value = x.addr;
@@ -1616,134 +1611,156 @@
         } else if (b.dataset.action === 'done' || b.dataset.action === 'absent') {
           x.status = b.dataset.action;
           if (x.status === 'done' && !x.date) x.date = today();
-          persist();
+          await upsertRecordInCloud(x);
           render();
+          say('Statut synchronisé.');
         } else if (b.dataset.action === 'delete') {
           if (!isAdmin()) {
-            say('La suppression d’une fiche est réservée au rôle Admin.');
-            return;
+            return say('La suppression d’une fiche est réservée au rôle Admin.');
           }
           if (confirm('Supprimer cette adresse ?')) {
+            await deleteRecordInCloud(x.id);
             records = records.filter(v => v.id !== x.id);
-            persist();
+            allCloudRecords = allCloudRecords.filter(v => v.id !== x.id);
             render();
+            say('Adresse supprimée.');
           }
         }
-      });
+      } catch (err) {
+        say('Erreur action : ' + err.message);
+      }
+    });
 
-      $('search').addEventListener('input', render);
-      $('filter').addEventListener('change', render);
-      $('sectorFilter').addEventListener('change', render);
+    $('search').addEventListener('input', render);
+    $('filter').addEventListener('change', render);
+    $('sectorFilter').addEventListener('change', render);
 
-      $('csvBtn').addEventListener('click', () => {
-        const rows = [
-          ['Identifiant pompier', 'Pompier', 'Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
-          ...records.map(x => [
-            x.pompierId || currentUser?.id || '',
-            x.pompierNom || currentUser?.name || '',
-            x.addr,
-            x.sector,
-            x.date,
-            labels[x.status],
-            x.qty,
-            x.don,
-            x.notes,
-            x.lat ?? '',
-            x.lon ?? ''
-          ])
-        ];
-        const csv = rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
-        download('\ufeff' + csv, 'text/csv;charset=utf-8', `suivi_calendriers_${currentUser?.id || 'local'}.csv`);
-      });
+    $('csvBtn').addEventListener('click', () => {
+      const rows = [
+        ['Identifiant pompier', 'Pompier', 'Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
+        ...records.map(x => [
+          x.pompierId || currentUser?.id || '',
+          x.pompierNom || currentUser?.name || '',
+          x.addr,
+          x.sector,
+          x.date,
+          labels[x.status],
+          x.qty,
+          x.don,
+          x.notes,
+          x.lat ?? '',
+          x.lon ?? ''
+        ])
+      ];
+      const csv = rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+      download('\ufeff' + csv, 'text/csv;charset=utf-8', `suivi_calendriers_${currentUser?.id || 'cloud'}.csv`);
+    });
 
-      $('jsonBtn').addEventListener('click', () => {
-        download(
-          JSON.stringify(records, null, 2),
-          'application/json',
-          `sauvegarde_calendriers_${currentUser?.id || 'local'}.json`
-        );
-      });
+    $('jsonBtn').addEventListener('click', () => {
+      download(
+        JSON.stringify(records, null, 2),
+        'application/json',
+        `sauvegarde_calendriers_${currentUser?.id || 'cloud'}.json`
+      );
+    });
 
-      $('restore').addEventListener('change', async e => {
-        if (!isAdmin()) {
-          say('L’importation JSON est réservée au rôle Admin.');
-          e.target.value = '';
-          return;
+    $('restore').addEventListener('change', async e => {
+      if (!isAdmin()) {
+        say('L’importation JSON est réservée au rôle Admin.');
+        e.target.value = '';
+        return;
+      }
+      const file = e.target.files[0];
+      if (!file) return say('Aucun fichier sélectionné.');
+      say('Lecture du fichier : ' + file.name);
+
+      try {
+        const content = await file.text();
+        const data = JSON.parse(content);
+        const imported = Array.isArray(data)
+          ? data
+          : Array.isArray(data.records)
+            ? data.records
+            : Array.isArray(data.data)
+              ? data.data
+              : null;
+
+        if (!imported) throw new Error('Le fichier ne contient pas de liste de fiches reconnue.');
+        if (!imported.every(x => x && typeof x.addr === 'string')) {
+          throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
         }
-        const file = e.target.files[0];
-        if (!file) {
-          say('Aucun fichier sélectionné.');
-          return;
+        if (!confirm(`Importer ${imported.length} fiche(s) dans Firestore pour ${currentUser.name} ?`)) {
+          return say('Import annulé.');
         }
-        say('Lecture du fichier : ' + file.name);
+
+        const batch = writeBatch(db);
+        const normalized = imported.map((x, idx) => {
+          const item = {
+            ...x,
+            id: x.id || `imp_${Date.now()}_${idx}`,
+            pompierId: x.pompierId || currentUser.id,
+            pompierNom: x.pompierNom || currentUser.name,
+            sector: String(x.sector || '').trim()
+          };
+          batch.set(doc(db, 'records', item.id), item);
+          return item;
+        });
+        await batch.commit();
+
+        for (const item of normalized) {
+          if (item.sector) await ensureSectorExists(item.sector);
+        }
+
+        await syncAllCloudData();
+        resetForm();
+        render();
+        say(normalized.length + ' adresse(s) importée(s) dans Firestore.');
+      } catch (err) {
+        say('Erreur lors de l’import : ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    $('clearBtn').addEventListener('click', async () => {
+      if (!currentUser) return;
+      if (!isAdmin()) return say('La suppression des données est réservée au rôle Admin.');
+      if (confirm(`Supprimer toutes les adresses de ${currentUser.name} dans Firestore ?`) && confirm('Confirmer définitivement cette suppression ?')) {
         try {
-          const content = await file.text();
-          const data = JSON.parse(content);
-          const imported = Array.isArray(data)
-            ? data
-            : Array.isArray(data.records)
-              ? data.records
-              : Array.isArray(data.data)
-                ? data.data
-                : null;
-
-          if (!imported) throw new Error('Le fichier ne contient pas de liste de fiches reconnue.');
-          if (!imported.every(x => x && typeof x.addr === 'string')) {
-            throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
-          }
-
-          if (!confirm(`Remplacer les données de ${currentUser.name} par ${imported.length} fiches ?`)) {
-            say('Import annulé.');
-            return;
-          }
-
-          records = imported.map(x => {
-            if (x.sector) ensureSectorExists(x.sector);
-            return {
-              ...x,
-              pompierId: x.pompierId || currentUser.id,
-              pompierNom: x.pompierNom || currentUser.name
-            };
-          });
-          persist();
-          resetForm();
-          render();
-          say(imported.length + ' adresse(s) importée(s) avec succès.');
-        } catch (err) {
-          say('Erreur lors de l’import : ' + err.message);
-        } finally {
-          e.target.value = '';
-        }
-      });
-
-      $('clearBtn').addEventListener('click', () => {
-        if (!currentUser) return;
-        if (!isAdmin()) {
-          say('La suppression des données est réservée au rôle Admin.');
-          return;
-        }
-        if (confirm(`Supprimer toutes les adresses de ${currentUser.name} ?`) && confirm('Confirmer définitivement cette suppression ?')) {
-          records = [];
-          persist();
+          const batch = writeBatch(db);
+          records.forEach(item => batch.delete(doc(db, 'records', item.id)));
+          await batch.commit();
+          await syncAllCloudData();
           resetForm();
           render();
           say('Toutes les fiches de ce profil ont été supprimées.');
+        } catch (err) {
+          say('Erreur suppression : ' + err.message);
         }
-      });
+      }
+    });
 
-      // Démarrage
-      loadUsers();
-      loadSectors();
+    // Démarrage
+    (async () => {
       let savedSessionId = null;
       try { savedSessionId = localStorage.getItem(SESSION_KEY); } catch (_) {}
-      const activeUser = users.find(u => u.id === savedSessionId);
-      if (activeUser) {
-        activateUserSession(activeUser);
-        $('authView').classList.add('hidden');
-        $('mainApp').classList.remove('hidden');
-      } else {
-        showAuthScreen();
+
+      if (savedSessionId) {
+        try {
+          await seedDefaultsIfNeeded();
+          await loadUsersFromCloud();
+          const activeUser = users.find(u => u.id === savedSessionId);
+          if (activeUser) {
+            await activateUserSession(activeUser);
+            $('authView').classList.add('hidden');
+            $('mainApp').classList.remove('hidden');
+            return;
+          }
+        } catch (err) {
+          console.warn('Reconnexion automatique ignorée :', err);
+        }
       }
+      showAuthScreen();
     })();
   </script>
 </body>
