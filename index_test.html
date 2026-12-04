@@ -143,6 +143,21 @@
     .msg-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
     .hidden { display: none !important; }
 
+    .idle-warning {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 10px;
+      font-weight: 600;
+    }
+
     .topbar {
       display: flex;
       align-items: center;
@@ -237,7 +252,8 @@
         <p class="muted">
           Comptes initiaux (créés automatiquement dans Firestore si absent) :<br>
           • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong><br>
-          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong>
+          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong><br>
+          • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
         </p>
 
         <form id="loginForm" novalidate>
@@ -261,6 +277,11 @@
 
     <!-- APPLICATION PRINCIPALE (APRÈS CONNEXION) -->
     <div id="mainApp" class="hidden">
+      <div id="idleWarningBanner" class="idle-warning hidden" role="alert" aria-live="assertive">
+        <span id="idleWarningText">Déconnexion automatique dans 1:00 pour inactivité.</span>
+        <button id="stayConnectedBtn" class="primary" type="button">Rester connecté</button>
+      </div>
+
       <div class="topbar">
         <div class="user-badge">
           Connecté : <strong id="currentUserLabel">—</strong>
@@ -593,6 +614,9 @@
     const db = getFirestore(app);
 
     const SESSION_KEY = 'calendriers_pompiers_session_firebase_v1';
+    const LAST_ACTIVITY_KEY = 'calendriers_pompiers_last_activity_v1';
+    const INACTIVITY_LIMIT_MS = 15 * 60 * 1000; // 15 minutes
+    const WARNING_BEFORE_MS = 60 * 1000; // 1 minute d'avertissement avant déconnexion
 
     const DEFAULT_USERS = [
       { id: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin', sector: '' },
@@ -630,11 +654,137 @@
     let globalTarget = 0;
     let editing = null;
     let lastGPS = null;
+    let inactivityTimer = null;
+    let warningCountdownInterval = null;
 
     let map = null;
     let mapMarkers = null;
 
     const isAdmin = () => currentUser && currentUser.role === 'admin';
+
+    function formatRemaining(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const min = Math.floor(totalSec / 60);
+      const sec = totalSec % 60;
+      return `${min}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function hideWarningBanner() {
+      $('idleWarningBanner').classList.add('hidden');
+      if (warningCountdownInterval) {
+        clearInterval(warningCountdownInterval);
+        warningCountdownInterval = null;
+      }
+    }
+
+    function updateWarningCountdown() {
+      if (!currentUser) return;
+      let lastTs = 0;
+      try {
+        lastTs = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+      } catch (_) {}
+      const remainingMs = INACTIVITY_LIMIT_MS - (Date.now() - lastTs);
+      if (remainingMs <= 0) {
+        showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+        return;
+      }
+      $('idleWarningText').textContent =
+        `Déconnexion automatique dans ${formatRemaining(remainingMs)} pour inactivité.`;
+    }
+
+    function showWarningBanner() {
+      if (!currentUser) return;
+      $('idleWarningBanner').classList.remove('hidden');
+      updateWarningCountdown();
+      if (!warningCountdownInterval) {
+        warningCountdownInterval = setInterval(updateWarningCountdown, 1000);
+      }
+    }
+
+    function stopInactivityWatcher() {
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
+        inactivityTimer = null;
+      }
+      hideWarningBanner();
+      try { localStorage.removeItem(LAST_ACTIVITY_KEY); } catch (_) {}
+    }
+
+    function evaluateInactivityState() {
+      if (!currentUser) return false;
+      let lastTs = 0;
+      try {
+        lastTs = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+      } catch (_) {}
+      if (!lastTs) {
+        lastTs = Date.now();
+        try { localStorage.setItem(LAST_ACTIVITY_KEY, String(lastTs)); } catch (_) {}
+      }
+
+      const elapsed = Date.now() - lastTs;
+      const remaining = INACTIVITY_LIMIT_MS - elapsed;
+
+      if (remaining <= 0) {
+        showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+        return false;
+      }
+
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
+        inactivityTimer = null;
+      }
+
+      if (remaining <= WARNING_BEFORE_MS) {
+        showWarningBanner();
+        inactivityTimer = setTimeout(() => {
+          if (currentUser) {
+            showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+          }
+        }, remaining);
+      } else {
+        hideWarningBanner();
+        const delayUntilWarning = remaining - WARNING_BEFORE_MS;
+        inactivityTimer = setTimeout(() => {
+          if (!currentUser) return;
+          showWarningBanner();
+          inactivityTimer = setTimeout(() => {
+            if (currentUser) {
+              showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+            }
+          }, WARNING_BEFORE_MS);
+        }, delayUntilWarning);
+      }
+      return true;
+    }
+
+    function resetInactivityTimer() {
+      if (!currentUser) return;
+      try {
+        localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+      } catch (_) {}
+      evaluateInactivityState();
+    }
+
+    function setupInactivityListeners() {
+      const activityEvents = ['click', 'touchstart', 'keydown', 'scroll', 'input'];
+      activityEvents.forEach(evt => {
+        window.addEventListener(evt, () => {
+          if (currentUser) resetInactivityTimer();
+        }, { passive: true });
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && currentUser) {
+          evaluateInactivityState();
+        }
+      });
+
+      window.addEventListener('focus', () => {
+        if (currentUser) {
+          evaluateInactivityState();
+        }
+      });
+    }
 
     function syncSectorInputLock() {
       const sectorInput = $('sector');
@@ -982,7 +1132,8 @@
       return knownNames;
     }
 
-    function showAuthScreen() {
+    function showAuthScreen(reason = '') {
+      stopInactivityWatcher();
       currentUser = null;
       records = [];
       allCloudRecords = [];
@@ -992,12 +1143,16 @@
       $('mainApp').classList.add('hidden');
       $('authView').classList.remove('hidden');
       $('loginPin').value = '';
-      sayAuth('');
+      sayAuth(reason, reason ? 'error' : 'ok');
     }
 
     async function activateUserSession(user) {
       currentUser = user;
-      try { localStorage.setItem(SESSION_KEY, user.id); } catch (_) {}
+      try {
+        localStorage.setItem(SESSION_KEY, user.id);
+        localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+      } catch (_) {}
+      evaluateInactivityState();
       $('currentUserLabel').textContent = `${user.name} (${user.id})`;
       $('sessionUserName').textContent = user.name;
       applyRolePermissions();
@@ -1225,6 +1380,11 @@
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
+    $('stayConnectedBtn').addEventListener('click', () => {
+      resetInactivityTimer();
+      say('Session prolongée de 15 minutes.');
+    });
+
     $('sectorForm').addEventListener('submit', async e => {
       e.preventDefault();
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
@@ -1386,7 +1546,7 @@
       }
     });
 
-    $('logoutBtn').addEventListener('click', showAuthScreen);
+    $('logoutBtn').addEventListener('click', () => showAuthScreen(''));
 
     $('listToggle').addEventListener('click', () => {
       const content = $('addressListContent');
@@ -1740,12 +1900,22 @@
       }
     });
 
-    // Démarrage
+    // Initialisation surveillance d'inactivité et reconnexion
+    setupInactivityListeners();
+
     (async () => {
       let savedSessionId = null;
-      try { savedSessionId = localStorage.getItem(SESSION_KEY); } catch (_) {}
+      let lastActivityTs = 0;
+      try {
+        savedSessionId = localStorage.getItem(SESSION_KEY);
+        lastActivityTs = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+      } catch (_) {}
 
       if (savedSessionId) {
+        if (lastActivityTs > 0 && Date.now() - lastActivityTs >= INACTIVITY_LIMIT_MS) {
+          showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+          return;
+        }
         try {
           await seedDefaultsIfNeeded();
           await loadUsersFromCloud();
@@ -1760,7 +1930,7 @@
           console.warn('Reconnexion automatique ignorée :', err);
         }
       }
-      showAuthScreen();
+      showAuthScreen('');
     })();
   </script>
 </body>
