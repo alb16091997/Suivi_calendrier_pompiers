@@ -92,6 +92,7 @@
       cursor: pointer;
     }
     button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
+    button.active-sort { background: #166534; color: white; border-color: #166534; }
     button:disabled { opacity: .55; cursor: wait; }
     .link-btn {
       background: none;
@@ -145,6 +146,25 @@
       background: #f3f4f6;
       color: #374151;
       border: 1px solid #d1d5db;
+    }
+    .net-badge {
+      display: inline-block;
+      font-size: .78rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+    .net-online { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .net-offline { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .n1-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 8px;
+      font-size: .85rem;
+      color: #78350f;
     }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
@@ -224,7 +244,8 @@
       flex-wrap: wrap;
     }
     .list-heading h2 { margin: 0.2em 0; }
-    #listToggle { white-space: nowrap; }
+    .list-heading-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    #listToggle, #sortByProximityBtn { white-space: nowrap; }
 
     .profile-item {
       display: flex;
@@ -259,7 +280,7 @@
     <header>
       <div style="font-size:2rem">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-      <div class="sub">Synchronisation cloud Firebase · rôles, secteurs et compteur global</div>
+      <div class="sub">Synchronisation cloud Firebase · mode hors-ligne, secteurs, repasses et historique N-1</div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION -->
@@ -344,6 +365,7 @@
           Connecté : <strong id="currentUserLabel">—</strong>
           <span id="currentRoleBadge" class="role-badge"></span>
           <span id="currentSectorBadge" class="sector-badge hidden"></span>
+          <span id="networkStatusBadge" class="net-badge net-online">● En ligne</span>
         </div>
         <div class="row" style="flex:0 0 auto">
           <button id="refreshBtn" type="button">🔄 Actualiser</button>
@@ -378,6 +400,8 @@
             <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
             <div class="stat">Dons récoltés<b id="donTotal">0,00 €</b></div>
             <div class="stat">Absents / à repasser<b id="absent">0</b></div>
+            <div class="stat">Repasses prévues<b id="repassCount">0</b></div>
+            <div class="stat">Paiements (Esp / Chq / CB)<b id="paymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
           </div>
 
           <!-- COMPTEUR GLOBAL RÉSERVÉ ADMIN / BUREAU AMICALE -->
@@ -398,6 +422,7 @@
               <div class="stat global">Total adresses enregistrées<b id="globalTotal">0</b></div>
               <div class="stat global">Total maisons visitées<b id="globalDone">0</b></div>
               <div class="stat global">Total absents / à repasser<b id="globalAbsent">0</b></div>
+              <div class="stat global">Paiements globaux (Esp / Chq / CB)<b id="globalPaymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
             </div>
 
             <div id="globalBreakdown" class="breakdown"></div>
@@ -411,10 +436,10 @@
           </div>
         </section>
 
-        <!-- GESTION DES SECTEURS RÉSERVÉE ADMIN -->
+        <!-- GESTION DES SECTEURS & PRÉCHARGEMENT ADRESSE (BAN) -->
         <section class="panel admin-only" id="adminSectorsPanel">
-          <h2>Secteurs de tournées</h2>
-          <p class="muted">Ajoutez un secteur (quartier, village, zone) pour le retrouver lors de l'affectation des profils et dans le récapitulatif global.</p>
+          <h2>Secteurs de tournées & préchargement des adresses</h2>
+          <p class="muted">Ajoutez un secteur ou préchargez automatiquement des adresses depuis la Base Adresse Nationale (BAN).</p>
 
           <form id="sectorForm" class="row" style="align-items:flex-end">
             <div>
@@ -426,14 +451,35 @@
             </div>
           </form>
 
+          <div class="admin-subbox" style="margin-top:12px">
+            <label for="preloadQuery" style="margin-top:0">Précharger des adresses depuis la Base Adresse Nationale (commune, rue ou lieu-dit)</label>
+            <div class="row" style="align-items:flex-end">
+              <div>
+                <input id="preloadQuery" placeholder="Ex. Plouëc-du-Trieux ou Rue des Écoles Plouëc-du-Trieux">
+              </div>
+              <div>
+                <label for="preloadSectorTarget" style="margin-top:0">Secteur d'affectation</label>
+                <input id="preloadSectorTarget" list="sectorsDatalist" placeholder="Ex. Centre-bourg">
+              </div>
+              <div style="flex:0 0 auto">
+                <button type="button" id="preloadBanBtn">📥 Précharger (max 25)</button>
+              </div>
+            </div>
+            <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
+          </div>
+
           <div id="sectorsChips" class="breakdown"></div>
         </section>
 
         <section class="panel">
           <h2 id="formTitle">Ajouter une adresse</h2>
-          <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
+          <div class="row" style="margin-bottom:8px">
+            <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
+            <button id="buildingLotBtn" type="button">🏢 + Ajouter un lot / appartement</button>
+          </div>
           <p class="muted" id="gpsMessage">Autorise la géolocalisation lorsque ton navigateur le demande. Vérifie toujours l'adresse trouvée.</p>
           <p class="muted" id="coords"></p>
+          <div id="n1MatchBox" class="n1-box hidden"></div>
 
           <form id="form">
             <label for="address">Adresse complète *</label>
@@ -441,18 +487,22 @@
 
             <div class="row">
               <div>
+                <label for="unitLabel">Immeuble / étage / appartement (optionnel)</label>
+                <input id="unitLabel" placeholder="Ex. Bât. A - Appt 2 ou Boîte 4">
+              </div>
+              <div>
                 <label for="sector">Secteur / quartier / village</label>
                 <input id="sector" list="sectorsDatalist" placeholder="Secteur ou quartier">
                 <datalist id="sectorsDatalist"></datalist>
                 <p class="muted hidden" id="sectorLockHint" style="margin:4px 0 0">Secteur verrouillé sur votre affectation.</p>
               </div>
+            </div>
+
+            <div class="row">
               <div>
                 <label for="date">Date du passage</label>
                 <input id="date" type="date">
               </div>
-            </div>
-
-            <div class="row">
               <div>
                 <label for="status">État du passage</label>
                 <select id="status">
@@ -462,14 +512,37 @@
                   <option value="refused">Refus</option>
                 </select>
               </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label for="repassDate">Date de repasse prévue</label>
+                <input id="repassDate" type="date">
+              </div>
+              <div>
+                <label for="repassSlot">Créneau de repasse</label>
+                <input id="repassSlot" placeholder="Ex. Après 18h, Samedi matin…">
+              </div>
+            </div>
+
+            <div class="row">
               <div>
                 <label for="qty">Calendriers distribués</label>
                 <input id="qty" type="number" min="0" step="1" value="0">
               </div>
+              <div>
+                <label for="don">Don récolté (€)</label>
+                <input id="don" type="number" min="0" step="0.01" value="0">
+              </div>
+              <div>
+                <label for="paymentMethod">Moyen de paiement</label>
+                <select id="paymentMethod">
+                  <option value="cash">Espèces</option>
+                  <option value="check">Chèque</option>
+                  <option value="card">CB</option>
+                </select>
+              </div>
             </div>
-
-            <label for="don">Don récolté (€)</label>
-            <input id="don" type="number" min="0" step="0.01" value="0">
 
             <label for="notes">Observations</label>
             <textarea id="notes" rows="2" placeholder="À repasser le soir, portail fermé…"></textarea>
@@ -484,23 +557,28 @@
         <section class="panel" id="addressPanel">
           <div class="list-heading">
             <h2>Répertoire des adresses</h2>
-            <button id="listToggle" class="primary" type="button" aria-expanded="false" aria-controls="addressListContent">
-              Afficher les adresses
-            </button>
+            <div class="list-heading-actions">
+              <button id="sortByProximityBtn" type="button" aria-pressed="false">📍 Trier par proximité GPS</button>
+              <button id="listToggle" class="primary" type="button" aria-expanded="false" aria-controls="addressListContent">
+                Afficher les adresses
+              </button>
+            </div>
           </div>
+          <p class="muted" id="proximityInfo" style="margin:6px 0 0"></p>
 
           <div id="addressListContent" class="hidden">
             <label for="search">Rechercher</label>
-            <input id="search" placeholder="Adresse, quartier, observation…">
+            <input id="search" placeholder="Adresse, lot, quartier, observation, repasse…">
 
             <div class="row">
               <div>
-                <label for="filter">Filtrer par état</label>
+                <label for="filter">Filtrer par état / repasse</label>
                 <select id="filter">
                   <option value="all">Tous les états</option>
                   <option value="todo">À faire</option>
                   <option value="done">Visités</option>
                   <option value="absent">Absents</option>
+                  <option value="repass">Repasses planifiées</option>
                   <option value="refused">Refus</option>
                 </select>
               </div>
@@ -581,7 +659,7 @@
         </section>
 
         <section class="panel">
-          <h2>Exporter et sauvegarder</h2>
+          <h2>Exporter, historique N-1 et sauvegarder</h2>
           <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
           <div class="row">
             <button class="primary" id="csvBtn" type="button">Exporter en CSV</button>
@@ -589,6 +667,11 @@
           </div>
 
           <div class="admin-only" id="adminDataTools">
+            <div class="row" style="margin-top:10px">
+              <button id="archiveN1Btn" type="button">📚 Archiver campagne actuelle en N-1 (Admin)</button>
+            </div>
+            <p class="muted" id="n1ArchiveInfo" style="margin:6px 0 0"></p>
+
             <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
             <input id="restore" type="file" accept=".json,application/json">
             <p class="muted">La suppression des données et l'importation JSON sont réservés au rôle <strong>Admin</strong>.</p>
@@ -609,12 +692,13 @@
 
           <div class="row">
             <div>
-              <label for="mapFilter">Filtrer par état</label>
+              <label for="mapFilter">Filtrer par état / repasse</label>
               <select id="mapFilter">
                 <option value="all">Tous les états</option>
                 <option value="todo">À faire</option>
                 <option value="done">Visités</option>
                 <option value="absent">Absents</option>
+                <option value="repass">Repasses planifiées</option>
                 <option value="refused">Refus</option>
               </select>
             </div>
@@ -645,7 +729,9 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
     import {
-      getFirestore,
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
       collection,
       doc,
       getDoc,
@@ -673,12 +759,18 @@
     } catch (e) {
       console.warn("Analytics non activé :", e);
     }
-    const db = getFirestore(app);
+
+    const db = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    });
 
     const SESSION_KEY = 'calendriers_pompiers_session_firebase_v1';
     const LAST_ACTIVITY_KEY = 'calendriers_pompiers_last_activity_v1';
-    const INACTIVITY_LIMIT_MS = 15 * 60 * 1000; // 15 minutes
-    const WARNING_BEFORE_MS = 60 * 1000; // 1 minute d'avertissement avant déconnexion
+    const OFFLINE_CACHE_KEY = 'calendriers_pompiers_offline_cache_v1';
+    const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
+    const WARNING_BEFORE_MS = 60 * 1000;
 
     const DEFAULT_USERS = [
       { id: 'admin', matricule: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin', sector: '' },
@@ -700,6 +792,12 @@
       refused: 'Refus'
     };
 
+    const paymentLabels = {
+      cash: 'Espèces',
+      check: 'Chèque',
+      card: 'CB'
+    };
+
     const mapColors = {
       done: '#16a34a',
       todo: '#f59e0b',
@@ -709,6 +807,7 @@
 
     let users = [];
     let sectors = [];
+    let historyN1Records = [];
     let currentUser = null;
     let records = [];
     let allCloudRecords = [];
@@ -716,6 +815,8 @@
     let globalTarget = 0;
     let editing = null;
     let lastGPS = null;
+    let proximitySortActive = false;
+    let proximityOrigin = null;
     let inactivityTimer = null;
     let warningCountdownInterval = null;
 
@@ -726,6 +827,77 @@
     const isBureauAmicale = user => !!user && user.bureauAmicale === true;
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
+    const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+
+    function distanceMeters(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDistance(meters) {
+      if (!Number.isFinite(meters)) return '';
+      if (meters < 1000) return `${Math.round(meters)} m`;
+      return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
+    }
+
+    function getRecordDistanceMeters(record) {
+      if (!proximitySortActive || !proximityOrigin) return Infinity;
+      const lat = Number(record.lat);
+      const lon = Number(record.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) {
+        return Infinity;
+      }
+      return distanceMeters(proximityOrigin.lat, proximityOrigin.lon, lat, lon);
+    }
+
+    function updateNetworkBadge() {
+      const online = navigator.onLine !== false;
+      const badge = $('networkStatusBadge');
+      if (!badge) return;
+      badge.textContent = online ? '● En ligne' : '○ Hors-ligne (cache actif)';
+      badge.className = 'net-badge ' + (online ? 'net-online' : 'net-offline');
+    }
+
+    window.addEventListener('online', () => {
+      updateNetworkBadge();
+      if (currentUser) syncAllCloudData().then(render).catch(() => {});
+    });
+    window.addEventListener('offline', updateNetworkBadge);
+
+    function saveLocalSnapshot() {
+      try {
+        localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify({
+          users,
+          sectors,
+          historyN1Records,
+          allCloudRecords,
+          userTarget,
+          globalTarget
+        }));
+      } catch (_) {}
+    }
+
+    function loadLocalSnapshot() {
+      try {
+        const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.users) && parsed.users.length) users = parsed.users;
+        if (Array.isArray(parsed.sectors) && parsed.sectors.length) sectors = parsed.sectors;
+        if (Array.isArray(parsed.historyN1Records)) historyN1Records = parsed.historyN1Records;
+        if (Array.isArray(parsed.allCloudRecords)) allCloudRecords = parsed.allCloudRecords;
+        userTarget = Number(parsed.userTarget || 0);
+        globalTarget = Number(parsed.globalTarget || 0);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
 
     function formatRemaining(ms) {
       const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -872,6 +1044,25 @@
       }
     }
 
+    function findHistoryN1Match(addrText) {
+      const clean = String(addrText || '').trim().toLocaleLowerCase('fr');
+      if (!clean || !historyN1Records.length) return null;
+      return historyN1Records.find(h => String(h.addr || '').trim().toLocaleLowerCase('fr') === clean) || null;
+    }
+
+    function refreshN1MatchBox() {
+      const box = $('n1MatchBox');
+      const match = findHistoryN1Match($('address').value);
+      if (!match) {
+        box.classList.add('hidden');
+        box.textContent = '';
+        return;
+      }
+      const pm = paymentLabels[match.paymentMethod] || 'Espèces';
+      box.innerHTML = `<strong>Historique N-1 :</strong> ${esc(labels[match.status] || match.status || '—')} · ${Number(match.qty || 0)} cal. · ${money(match.don)} (${esc(pm)})${match.notes ? ` · « ${esc(match.notes)} »` : ''}`;
+      box.classList.remove('hidden');
+    }
+
     function initMapIfNeeded() {
       if (map || typeof L === 'undefined') return;
       try {
@@ -937,45 +1128,62 @@
     }
 
     async function seedDefaultsIfNeeded() {
-      const usersSnap = await getDocs(collection(db, 'users'));
-      if (usersSnap.empty) {
-        const batch = writeBatch(db);
-        DEFAULT_USERS.forEach(u => {
-          batch.set(doc(db, 'users', u.id), u);
-        });
-        await batch.commit();
-      }
+      try {
+        const usersSnap = await getDocs(collection(db, 'users'));
+        if (usersSnap.empty) {
+          const batch = writeBatch(db);
+          DEFAULT_USERS.forEach(u => {
+            batch.set(doc(db, 'users', u.id), u);
+          });
+          await batch.commit();
+        }
 
-      const sectorsSnap = await getDocs(collection(db, 'sectors'));
-      if (sectorsSnap.empty) {
-        const batch = writeBatch(db);
-        DEFAULT_SECTORS.forEach(name => {
-          batch.set(doc(db, 'sectors', slugSectorId(name)), { name });
-        });
-        await batch.commit();
+        const sectorsSnap = await getDocs(collection(db, 'sectors'));
+        if (sectorsSnap.empty) {
+          const batch = writeBatch(db);
+          DEFAULT_SECTORS.forEach(name => {
+            batch.set(doc(db, 'sectors', slugSectorId(name)), { name });
+          });
+          await batch.commit();
+        }
+      } catch (err) {
+        if (navigator.onLine === false) {
+          loadLocalSnapshot();
+          if (!users.length) users = [...DEFAULT_USERS];
+          if (!sectors.length) sectors = [...DEFAULT_SECTORS];
+          return;
+        }
+        throw err;
       }
     }
 
     async function loadUsersFromCloud() {
-      const snap = await getDocs(collection(db, 'users'));
-      const list = [];
-      snap.forEach(d => {
-        const u = d.data() || {};
-        const idVal = u.id || d.id;
-        list.push({
-          id: idVal,
-          matricule: String(u.matricule || idVal).trim(),
-          name: u.name || idVal,
-          pin: String(u.pin || ''),
-          role: u.role === 'admin' ? 'admin' : 'user',
-          bureauAmicale: u.bureauAmicale === true,
-          sector: String(u.sector || '').trim()
+      try {
+        const snap = await getDocs(collection(db, 'users'));
+        const list = [];
+        snap.forEach(d => {
+          const u = d.data() || {};
+          const idVal = u.id || d.id;
+          list.push({
+            id: idVal,
+            matricule: String(u.matricule || idVal).trim(),
+            name: u.name || idVal,
+            pin: String(u.pin || ''),
+            role: u.role === 'admin' ? 'admin' : 'user',
+            bureauAmicale: u.bureauAmicale === true,
+            sector: String(u.sector || '').trim()
+          });
         });
-      });
-      users = list.length > 0 ? list : [...DEFAULT_USERS];
+        users = list.length > 0 ? list : [...DEFAULT_USERS];
+        saveLocalSnapshot();
+      } catch (err) {
+        loadLocalSnapshot();
+        if (!users.length) users = [...DEFAULT_USERS];
+      }
     }
 
     async function saveUserToCloud(userObj) {
+      saveLocalSnapshot();
       await setDoc(doc(db, 'users', userObj.id), {
         id: userObj.id,
         matricule: String(userObj.matricule || userObj.id).trim(),
@@ -989,16 +1197,32 @@
 
     async function deleteUserFromCloud(userId) {
       await deleteDoc(doc(db, 'users', userId));
+      saveLocalSnapshot();
     }
 
     async function loadSectorsFromCloud() {
-      const snap = await getDocs(collection(db, 'sectors'));
-      const names = [];
-      snap.forEach(d => {
-        const name = String(d.data()?.name || '').trim();
-        if (name) names.push(name);
-      });
-      sectors = names.length > 0 ? names.sort((a, b) => a.localeCompare(b, 'fr')) : [...DEFAULT_SECTORS];
+      try {
+        const snap = await getDocs(collection(db, 'sectors'));
+        const names = [];
+        snap.forEach(d => {
+          const name = String(d.data()?.name || '').trim();
+          if (name) names.push(name);
+        });
+        sectors = names.length > 0 ? names.sort((a, b) => a.localeCompare(b, 'fr')) : [...DEFAULT_SECTORS];
+        saveLocalSnapshot();
+      } catch (_) {
+        if (!sectors.length) sectors = [...DEFAULT_SECTORS];
+      }
+    }
+
+    async function loadHistoryN1FromCloud() {
+      try {
+        const snap = await getDocs(collection(db, 'history_n1'));
+        const list = [];
+        snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+        historyN1Records = list;
+        saveLocalSnapshot();
+      } catch (_) {}
     }
 
     async function ensureSectorExists(sectorName) {
@@ -1007,47 +1231,60 @@
       if (!sectors.some(s => s.toLocaleLowerCase('fr') === clean.toLocaleLowerCase('fr'))) {
         sectors.push(clean);
         sectors.sort((a, b) => a.localeCompare(b, 'fr'));
+        saveLocalSnapshot();
         await setDoc(doc(db, 'sectors', slugSectorId(clean)), { name: clean });
       }
     }
 
     async function syncAllCloudData() {
       if (!currentUser) return;
+      updateNetworkBadge();
       await loadUsersFromCloud();
       await loadSectorsFromCloud();
+      await loadHistoryN1FromCloud();
 
       const updatedSelf = users.find(u => u.id === currentUser.id);
       if (updatedSelf) currentUser = updatedSelf;
 
-      const userTargetSnap = await getDoc(doc(db, 'userTargets', currentUser.id));
-      userTarget = userTargetSnap.exists() ? Number(userTargetSnap.data()?.targetQty || 0) : 0;
+      try {
+        const userTargetSnap = await getDoc(doc(db, 'userTargets', currentUser.id));
+        if (userTargetSnap.exists()) userTarget = Number(userTargetSnap.data()?.targetQty || 0);
+      } catch (_) {}
 
-      if (canViewGlobal()) {
-        const globalSnap = await getDoc(doc(db, 'config', 'global'));
-        globalTarget = globalSnap.exists() ? Number(globalSnap.data()?.globalTargetQty || 0) : 0;
+      try {
+        if (canViewGlobal()) {
+          const globalSnap = await getDoc(doc(db, 'config', 'global'));
+          if (globalSnap.exists()) globalTarget = Number(globalSnap.data()?.globalTargetQty || 0);
 
-        const allSnap = await getDocs(collection(db, 'records'));
-        const allList = [];
-        allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
-        allCloudRecords = allList;
-        records = allList.filter(item => item.pompierId === currentUser.id);
-      } else {
-        const ownSnap = await getDocs(collection(db, 'records'));
-        const ownList = [];
-        ownSnap.forEach(d => {
-          const item = { id: d.id, ...d.data() };
-          if (item.pompierId === currentUser.id) ownList.push(item);
-        });
-        records = ownList;
-        allCloudRecords = ownList;
+          const allSnap = await getDocs(collection(db, 'records'));
+          const allList = [];
+          allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
+          allCloudRecords = allList;
+          records = allList.filter(item => item.pompierId === currentUser.id);
+        } else {
+          const ownSnap = await getDocs(collection(db, 'records'));
+          const ownList = [];
+          ownSnap.forEach(d => {
+            const item = { id: d.id, ...d.data() };
+            if (item.pompierId === currentUser.id) ownList.push(item);
+          });
+          records = ownList;
+          allCloudRecords = ownList;
+        }
+        saveLocalSnapshot();
+      } catch (_) {
+        loadLocalSnapshot();
+        records = allCloudRecords.filter(item => item.pompierId === currentUser.id);
       }
     }
 
     async function upsertRecordInCloud(item) {
+      saveLocalSnapshot();
       await setDoc(doc(db, 'records', item.id), item);
     }
 
     async function deleteRecordInCloud(id) {
+      saveLocalSnapshot();
       await deleteDoc(doc(db, 'records', id));
     }
 
@@ -1117,6 +1354,21 @@
           </div>
         `;
       }).join('');
+    }
+
+    function computePayments(list) {
+      let cash = 0, check = 0, card = 0;
+      list.forEach(x => {
+        const d = Number(x.don || 0);
+        if (x.paymentMethod === 'check') check += d;
+        else if (x.paymentMethod === 'card') card += d;
+        else cash += d;
+      });
+      return { cash, check, card };
+    }
+
+    function formatPaymentsCompact(p) {
+      return `${Math.round(p.cash)} € · ${Math.round(p.check)} € · ${Math.round(p.card)} €`;
     }
 
     function computeGlobalStats(sourceRecords) {
@@ -1239,6 +1491,8 @@
       allCloudRecords = [];
       editing = null;
       lastGPS = null;
+      proximitySortActive = false;
+      proximityOrigin = null;
       try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
       $('mainApp').classList.add('hidden');
       $('signupView').classList.add('hidden');
@@ -1249,6 +1503,7 @@
 
     async function activateUserSession(user) {
       currentUser = user;
+      updateNetworkBadge();
       try {
         localStorage.setItem(SESSION_KEY, user.id);
         localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
@@ -1285,6 +1540,12 @@
       return null;
     }
 
+    function matchFilter(record, filterVal) {
+      if (filterVal === 'all') return true;
+      if (filterVal === 'repass') return hasRepass(record);
+      return record.status === filterVal;
+    }
+
     function renderMap() {
       initMapIfNeeded();
       if (!map || !mapMarkers) return;
@@ -1295,7 +1556,7 @@
       const mapSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
       const visibleRecords = mapSource.filter(record => {
-        if (filter !== 'all' && record.status !== filter) return false;
+        if (!matchFilter(record, filter)) return false;
         const recSector = String(record.sector || '').trim() || 'Sans secteur';
         if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
         const lat = Number(record.lat);
@@ -1319,14 +1580,16 @@
 
         const popup = document.createElement('div');
         const title = document.createElement('strong');
-        title.textContent = record.addr || 'Adresse inconnue';
+        title.textContent = (record.addr || 'Adresse inconnue') + (record.unitLabel ? ` (${record.unitLabel})` : '');
         popup.appendChild(title);
 
+        const pm = paymentLabels[record.paymentMethod] || 'Espèces';
         const details = document.createElement('p');
         details.textContent =
           'Statut : ' + (labels[record.status] || 'Inconnu') +
           '\nCalendriers : ' + Number(record.qty || 0) +
-          '\nDon : ' + money(record.don) +
+          '\nDon : ' + money(record.don) + ' (' + pm + ')' +
+          (hasRepass(record) ? `\nRepasse : ${record.repassDate || ''} ${record.repassSlot || ''}`.trim() : '') +
           (record.pompierNom ? '\nPompier : ' + record.pompierNom : '');
         details.style.whiteSpace = 'pre-line';
         popup.appendChild(details);
@@ -1353,9 +1616,19 @@
     function render() {
       if (!currentUser) return;
 
+      updateNetworkBadge();
       applyRolePermissions();
       const sectorStats = canViewGlobal() ? computeSectorStats(allCloudRecords) : [];
       const knownSectorNames = syncSectorControls(sectorStats);
+      refreshN1MatchBox();
+
+      const proxBtn = $('sortByProximityBtn');
+      proxBtn.classList.toggle('active-sort', proximitySortActive);
+      proxBtn.setAttribute('aria-pressed', String(proximitySortActive));
+      proxBtn.textContent = proximitySortActive ? '✓ Tri proximité actif' : '📍 Trier par proximité GPS';
+      $('proximityInfo').textContent = proximitySortActive && proximityOrigin
+        ? `Trié du plus proche au plus éloigné autour de ${proximityOrigin.lat.toFixed(5)}, ${proximityOrigin.lon.toFixed(5)} (cliquez à nouveau pour réinitialiser).`
+        : '';
 
       const visited = records.filter(x => x.status === 'done').length;
       $('total').textContent = records.length;
@@ -1372,6 +1645,12 @@
 
       $('donTotal').textContent = money(records.reduce((a, x) => a + Number(x.don || 0), 0));
       $('absent').textContent = records.filter(x => x.status === 'absent').length;
+      $('repassCount').textContent = records.filter(hasRepass).length;
+      $('paymentBreakdown').textContent = formatPaymentsCompact(computePayments(records));
+
+      $('n1ArchiveInfo').textContent = historyN1Records.length
+        ? `${historyN1Records.length} fiche(s) en archive N-1.`
+        : 'Aucune archive N-1 enregistrée pour le moment.';
 
       if (canViewGlobal()) {
         const globalStats = computeGlobalStats(allCloudRecords);
@@ -1387,6 +1666,7 @@
         $('globalTotal').textContent = globalStats.totalAddresses;
         $('globalDone').textContent = globalStats.totalDone;
         $('globalAbsent').textContent = globalStats.totalAbsent;
+        $('globalPaymentBreakdown').textContent = formatPaymentsCompact(computePayments(allCloudRecords));
 
         $('globalBreakdown').innerHTML = globalStats.perUser
           .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
@@ -1423,33 +1703,48 @@
         .filter(x => {
           const recSector = String(x.sector || '').trim() || 'Sans secteur';
           const searchableText = canViewGlobal()
-            ? (x.addr + ' ' + x.sector + ' ' + x.notes + ' ' + (x.pompierNom || ''))
-            : (x.addr + ' ' + x.notes + ' ' + (x.pompierNom || ''));
+            ? (x.addr + ' ' + (x.unitLabel || '') + ' ' + x.sector + ' ' + x.notes + ' ' + (x.repassSlot || '') + ' ' + (x.pompierNom || ''))
+            : (x.addr + ' ' + (x.unitLabel || '') + ' ' + x.notes + ' ' + (x.repassSlot || '') + ' ' + (x.pompierNom || ''));
           return searchableText.toLocaleLowerCase('fr').includes(q) &&
-            (f === 'all' || x.status === f) &&
+            matchFilter(x, f) &&
             (sf === 'all' || recSector === sf);
         })
-        .sort((a, b) =>
-          (canViewGlobal() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
-          a.addr.localeCompare(b.addr, 'fr')
-        );
+        .sort((a, b) => {
+          if (proximitySortActive && proximityOrigin) {
+            const da = getRecordDistanceMeters(a);
+            const dbDist = getRecordDistanceMeters(b);
+            if (da !== dbDist) return da - dbDist;
+          }
+          return (canViewGlobal() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
+            a.addr.localeCompare(b.addr, 'fr') ||
+            String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr');
+        });
 
       $('count').textContent = rows.length + ' résultat(s)';
       $('empty').classList.toggle('hidden', rows.length > 0);
 
-      $('list').innerHTML = rows.map(x => `
+      $('list').innerHTML = rows.map(x => {
+        const pm = paymentLabels[x.paymentMethod] || 'Espèces';
+        const repassText = hasRepass(x)
+          ? ` · 🔁 Repasse : ${esc(x.repassDate || '—')} ${esc(x.repassSlot || '')}`
+          : '';
+        const distM = proximitySortActive && proximityOrigin ? getRecordDistanceMeters(x) : Infinity;
+        const distText = Number.isFinite(distM) ? ` · 📏 ~${esc(formatDistance(distM))}` : '';
+        const n1Match = findHistoryN1Match(x.addr);
+        return `
         <article class="entry">
           <div class="row" style="align-items:center">
-            <strong>${esc(x.addr)}</strong>
+            <strong>${esc(x.addr)}${x.unitLabel ? ` <span class="sector-badge">🏢 ${esc(x.unitLabel)}</span>` : ''}</strong>
             <span class="pill">${esc(labels[x.status])}</span>
           </div>
           <p class="muted">
-            ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}
+            ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}${distText}${repassText}
           </p>
           <p class="muted">
-            ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)}
+            ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)} (${esc(pm)})
           </p>
           ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
+          ${n1Match ? `<div class="n1-box">N-1 : ${esc(labels[n1Match.status] || n1Match.status || '—')} · ${Number(n1Match.qty || 0)} cal. · ${money(n1Match.don)}${n1Match.notes ? ` · ${esc(n1Match.notes)}` : ''}</div>` : ''}
           ${canEditRecord(x) ? `<div class="actions">
             <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
             <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
@@ -1457,7 +1752,8 @@
             ${isAdmin() ? `<button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>` : ''}
           </div>` : '<p class="muted">Consultation seule · fiche d’un autre pompier</p>'}
         </article>
-      `).join('');
+      `;
+      }).join('');
 
       renderProfilesAdminList(knownSectorNames);
       renderMap();
@@ -1470,11 +1766,13 @@
       $('date').value = today();
       $('qty').value = 0;
       $('don').value = 0;
+      $('paymentMethod').value = 'cash';
       $('formTitle').textContent = 'Ajouter une adresse';
       $('submitBtn').textContent = "Ajouter l'adresse";
       $('cancelBtn').classList.add('hidden');
       $('coords').textContent = '';
       syncSectorInputLock();
+      refreshN1MatchBox();
     }
 
     function download(content, type, name) {
@@ -1485,6 +1783,51 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
+
+    $('sortByProximityBtn').addEventListener('click', () => {
+      if (proximitySortActive) {
+        proximitySortActive = false;
+        proximityOrigin = null;
+        render();
+        say('Tri par proximité GPS désactivé.');
+        return;
+      }
+
+      if (lastGPS && Number.isFinite(Number(lastGPS.lat)) && Number.isFinite(Number(lastGPS.lon))) {
+        proximityOrigin = { lat: Number(lastGPS.lat), lon: Number(lastGPS.lon) };
+        proximitySortActive = true;
+        $('addressListContent').classList.remove('hidden');
+        $('listToggle').textContent = 'Masquer les adresses';
+        $('listToggle').setAttribute('aria-expanded', 'true');
+        render();
+        say('Répertoire trié par proximité GPS autour de votre position.');
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        return say('La géolocalisation n’est pas disponible dans ce navigateur.');
+      }
+
+      $('sortByProximityBtn').disabled = true;
+      say('Récupération de votre position GPS pour trier par proximité…');
+
+      navigator.geolocation.getCurrentPosition(pos => {
+        proximityOrigin = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        lastGPS = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        proximitySortActive = true;
+        $('addressListContent').classList.remove('hidden');
+        $('listToggle').textContent = 'Masquer les adresses';
+        $('listToggle').setAttribute('aria-expanded', 'true');
+        $('sortByProximityBtn').disabled = false;
+        render();
+        say('Répertoire trié par proximité GPS autour de votre position.');
+      }, err => {
+        $('sortByProximityBtn').disabled = false;
+        say(err.code === 1
+          ? 'Autorisation GPS refusée : activez la localisation pour trier par proximité.'
+          : 'Impossible d’obtenir votre position GPS pour le tri.');
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+    });
 
     $('stayConnectedBtn').addEventListener('click', () => {
       resetInactivityTimer();
@@ -1570,6 +1913,106 @@
       say(`Secteur « ${name} » synchronisé dans Firestore.`);
     });
 
+    $('preloadBanBtn').addEventListener('click', async () => {
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const query = $('preloadQuery').value.trim();
+      if (!query) {
+        $('preloadStatus').textContent = 'Saisissez une commune, une rue ou un lieu-dit.';
+        return;
+      }
+      const targetSector = $('preloadSectorTarget').value.trim() || $('sector').value.trim() || query;
+      $('preloadBanBtn').disabled = true;
+      $('preloadStatus').textContent = 'Recherche dans la Base Adresse Nationale…';
+
+      try {
+        const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=25`);
+        if (!res.ok) throw new Error('Service BAN indisponible');
+        const data = await res.json();
+        const features = data.features || [];
+        if (!features.length) {
+          $('preloadStatus').textContent = 'Aucune adresse trouvée pour cette recherche.';
+          return;
+        }
+
+        await ensureSectorExists(targetSector);
+        const existingSet = new Set(allCloudRecords.map(r => `${String(r.addr || '').toLocaleLowerCase('fr')}|${String(r.unitLabel || '').toLocaleLowerCase('fr')}`));
+        const batch = writeBatch(db);
+        let addedCount = 0;
+
+        for (let i = 0; i < features.length; i++) {
+          const f = features[i];
+          const label = String(f.properties?.label || '').trim();
+          if (!label) continue;
+          const key = `${label.toLocaleLowerCase('fr')}|`;
+          if (existingSet.has(key)) continue;
+          existingSet.add(key);
+
+          const [lon, lat] = f.geometry?.coordinates || [null, null];
+          const item = {
+            id: 'ban_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            pompierId: currentUser.id,
+            pompierNom: currentUser.name,
+            addr: label,
+            unitLabel: '',
+            sector: targetSector,
+            date: today(),
+            status: 'todo',
+            repassDate: '',
+            repassSlot: '',
+            qty: 0,
+            don: 0,
+            paymentMethod: 'cash',
+            notes: '',
+            lat: Number.isFinite(lat) ? lat : null,
+            lon: Number.isFinite(lon) ? lon : null
+          };
+          batch.set(doc(db, 'records', item.id), item);
+          records.push(item);
+          allCloudRecords.push(item);
+          addedCount++;
+        }
+
+        if (addedCount > 0) {
+          await batch.commit();
+          saveLocalSnapshot();
+        }
+        render();
+        $('preloadStatus').textContent = `${addedCount} nouvelle(s) adresse(s) ajoutée(s) sur le secteur « ${targetSector} ».`;
+        say(`${addedCount} adresse(s) préchargée(s) depuis la BAN.`);
+      } catch (err) {
+        $('preloadStatus').textContent = 'Erreur BAN : ' + err.message;
+      } finally {
+        $('preloadBanBtn').disabled = false;
+      }
+    });
+
+    $('buildingLotBtn').addEventListener('click', () => {
+      const baseAddr = $('address').value.trim();
+      if (!baseAddr) {
+        return say('Saisissez d’abord l’adresse de l’immeuble avant d’ajouter un lot.');
+      }
+      editing = null;
+      $('formTitle').textContent = 'Ajouter un lot / appartement';
+      $('submitBtn').textContent = "Ajouter ce lot";
+      $('cancelBtn').classList.remove('hidden');
+
+      const curUnit = $('unitLabel').value.trim();
+      const match = curUnit.match(/^(.*?)(\d+)\s*$/);
+      if (match) {
+        const nextNum = Number(match[2]) + 1;
+        $('unitLabel').value = `${match[1]}${nextNum}`;
+      } else {
+        $('unitLabel').value = curUnit ? `${curUnit} - Appt 2` : 'Appt 1';
+      }
+      $('qty').value = 0;
+      $('don').value = 0;
+      $('notes').value = '';
+      $('unitLabel').focus();
+      say('Lot prêt à être renseigné pour la même adresse.');
+    });
+
+    $('address').addEventListener('input', refreshN1MatchBox);
+
     $('adminSectorForm').addEventListener('submit', async e => {
       e.preventDefault();
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
@@ -1600,7 +2043,7 @@
       }
 
       $('loginSubmitBtn').disabled = true;
-      sayAuth('Connexion à Firestore en cours…', 'ok');
+      sayAuth('Connexion en cours…', 'ok');
 
       try {
         await seedDefaultsIfNeeded();
@@ -1624,9 +2067,9 @@
         $('signupView').classList.add('hidden');
         $('mainApp').classList.remove('hidden');
         sayAuth('', 'ok');
-        say('Connecté et synchronisé avec Firestore.');
+        say('Connecté et synchronisé.');
       } catch (err) {
-        sayAuth(`Erreur Firestore : ${err.message}`, 'error');
+        sayAuth(`Erreur connexion : ${err.message}`, 'error');
       } finally {
         $('loginSubmitBtn').disabled = false;
       }
@@ -1723,7 +2166,7 @@
       try {
         await syncAllCloudData();
         render();
-        say('Données synchronisées avec Firestore.');
+        say('Données synchronisées.');
       } catch (err) {
         say('Erreur synchronisation : ' + err.message);
       } finally {
@@ -1769,12 +2212,14 @@
     $('targetQty').addEventListener('change', async () => {
       if (!currentUser) return;
       userTarget = Math.max(0, Number($('targetQty').value) || 0);
+      saveLocalSnapshot();
       try {
         await setDoc(doc(db, 'userTargets', currentUser.id), { targetQty: userTarget });
         render();
         say('Objectif personnel enregistré.');
       } catch (err) {
-        say('Erreur objectif perso : ' + err.message);
+        render();
+        say('Objectif personnel enregistré localement (synchronisation en attente).');
       }
     });
 
@@ -1785,12 +2230,14 @@
         return;
       }
       globalTarget = Math.max(0, Number($('globalTargetQty').value) || 0);
+      saveLocalSnapshot();
       try {
         await setDoc(doc(db, 'config', 'global'), { globalTargetQty: globalTarget });
         render();
         say('Objectif global enregistré.');
       } catch (err) {
-        say('Erreur objectif global : ' + err.message);
+        render();
+        say('Objectif global enregistré localement (synchronisation en attente).');
       }
     });
 
@@ -1847,8 +2294,9 @@
           $('address').value = address;
           if (isAdmin() && !$('sector').value) $('sector').value = city;
           syncSectorInputLock();
+          refreshN1MatchBox();
 
-          if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr'))) {
+          if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr') && !x.unitLabel)) {
             $('gpsMessage').textContent = '⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.';
           }
         } catch (e) {
@@ -1868,9 +2316,14 @@
       if (!currentUser) return;
       const addr = $('address').value.trim();
       if (!addr) return;
+      const unitLabel = $('unitLabel').value.trim();
 
-      const duplicate = records.find(x => x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') && x.id !== editing);
-      if (duplicate && !confirm('Cette adresse existe déjà. Ajouter quand même une deuxième fiche ?')) return;
+      const duplicate = records.find(x =>
+        x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') &&
+        String(x.unitLabel || '').toLocaleLowerCase('fr') === unitLabel.toLocaleLowerCase('fr') &&
+        x.id !== editing
+      );
+      if (duplicate && !confirm('Cette adresse / lot existe déjà. Ajouter quand même une deuxième fiche ?')) return;
 
       const sectorClean = isAdmin()
         ? $('sector').value.trim()
@@ -1882,11 +2335,11 @@
 
       $('submitBtn').disabled = true;
       try {
-        if (isAdmin() && sectorClean) {
+        if (isAdmin() && sectorClean && navigator.onLine !== false) {
           await ensureSectorExists(sectorClean);
         }
 
-        if (lat === null || lon === null) {
+        if ((lat === null || lon === null) && navigator.onLine !== false) {
           const query = [addr, sectorClean].filter(Boolean).join(', ');
           const geo = await geocodeAddress(query);
           if (geo) {
@@ -1900,17 +2353,19 @@
           pompierId: old?.pompierId || currentUser.id,
           pompierNom: old?.pompierNom || currentUser.name,
           addr,
+          unitLabel,
           sector: sectorClean,
           date: $('date').value,
           status: $('status').value,
+          repassDate: $('repassDate').value,
+          repassSlot: $('repassSlot').value.trim(),
           qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
           don: Math.max(0, Number($('don').value) || 0),
+          paymentMethod: ['cash', 'check', 'card'].includes($('paymentMethod').value) ? $('paymentMethod').value : 'cash',
           notes: $('notes').value.trim(),
           lat,
           lon
         };
-
-        await upsertRecordInCloud(item);
 
         if (editing) {
           records = records.map(x => x.id === editing ? item : x);
@@ -1919,10 +2374,17 @@
           records.push(item);
           allCloudRecords.push(item);
         }
+        saveLocalSnapshot();
+
+        try {
+          await upsertRecordInCloud(item);
+          say('Adresse enregistrée et synchronisée.');
+        } catch (_) {
+          say('Adresse enregistrée hors-ligne (synchronisation auto dès le retour réseau).');
+        }
 
         resetForm();
         render();
-        say('Adresse enregistrée dans Firestore.');
       } catch (err) {
         say('Erreur enregistrement : ' + err.message);
       } finally {
@@ -1945,31 +2407,44 @@
         if (b.dataset.action === 'edit') {
           editing = x.id;
           $('address').value = x.addr;
+          $('unitLabel').value = x.unitLabel || '';
           $('sector').value = isAdmin() ? x.sector : String(currentUser.sector || '');
           $('date').value = x.date;
           $('status').value = x.status;
+          $('repassDate').value = x.repassDate || '';
+          $('repassSlot').value = x.repassSlot || '';
           $('qty').value = x.qty;
           $('don').value = x.don;
+          $('paymentMethod').value = x.paymentMethod || 'cash';
           $('notes').value = x.notes;
           $('formTitle').textContent = 'Modifier une adresse';
           $('submitBtn').textContent = 'Enregistrer les modifications';
           $('cancelBtn').classList.remove('hidden');
           syncSectorInputLock();
+          refreshN1MatchBox();
           $('formTitle').scrollIntoView({ behavior: 'smooth' });
         } else if (b.dataset.action === 'done' || b.dataset.action === 'absent') {
           x.status = b.dataset.action;
           if (x.status === 'done' && !x.date) x.date = today();
-          await upsertRecordInCloud(x);
+          saveLocalSnapshot();
+          try {
+            await upsertRecordInCloud(x);
+            say('Statut synchronisé.');
+          } catch (_) {
+            say('Statut enregistré hors-ligne.');
+          }
           render();
-          say('Statut synchronisé.');
         } else if (b.dataset.action === 'delete') {
           if (!isAdmin()) {
             return say('La suppression d’une fiche est réservée au rôle Admin.');
           }
           if (confirm('Supprimer cette adresse ?')) {
-            await deleteRecordInCloud(x.id);
             records = records.filter(v => v.id !== x.id);
             allCloudRecords = allCloudRecords.filter(v => v.id !== x.id);
+            saveLocalSnapshot();
+            try {
+              await deleteRecordInCloud(x.id);
+            } catch (_) {}
             render();
             say('Adresse supprimée.');
           }
@@ -1985,16 +2460,20 @@
 
     $('csvBtn').addEventListener('click', () => {
       const rows = [
-        ['Identifiant pompier', 'Pompier', 'Adresse', 'Secteur', 'Date', 'Statut', 'Calendriers', 'Don (€)', 'Observations', 'Latitude', 'Longitude'],
+        ['Identifiant pompier', 'Pompier', 'Adresse', 'Lot / Appartement', 'Secteur', 'Date', 'Statut', 'Date repasse', 'Créneau repasse', 'Calendriers', 'Don (€)', 'Paiement', 'Observations', 'Latitude', 'Longitude'],
         ...records.map(x => [
           x.pompierId || currentUser?.id || '',
           x.pompierNom || currentUser?.name || '',
           x.addr,
+          x.unitLabel || '',
           x.sector,
           x.date,
           labels[x.status],
+          x.repassDate || '',
+          x.repassSlot || '',
           x.qty,
           x.don,
+          paymentLabels[x.paymentMethod] || 'Espèces',
           x.notes,
           x.lat ?? '',
           x.lon ?? ''
@@ -2010,6 +2489,37 @@
         'application/json',
         `sauvegarde_calendriers_${currentUser?.id || 'cloud'}.json`
       );
+    });
+
+    $('archiveN1Btn').addEventListener('click', async () => {
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      if (!allCloudRecords.length) return say('Aucune fiche à archiver.');
+      if (!confirm(`Archiver ${allCloudRecords.length} fiche(s) dans l'historique N-1 ?`)) return;
+
+      try {
+        const batch = writeBatch(db);
+        const archivedList = allCloudRecords.map((x, idx) => {
+          const histItem = {
+            id: 'n1_' + (x.id || (Date.now() + '_' + idx)),
+            addr: x.addr,
+            sector: x.sector || '',
+            status: x.status || '',
+            qty: Number(x.qty || 0),
+            don: Number(x.don || 0),
+            paymentMethod: x.paymentMethod || 'cash',
+            notes: x.notes || ''
+          };
+          batch.set(doc(db, 'history_n1', histItem.id), histItem);
+          return histItem;
+        });
+        await batch.commit();
+        historyN1Records = archivedList;
+        saveLocalSnapshot();
+        render();
+        say(`${archivedList.length} fiche(s) archivées en N-1.`);
+      } catch (err) {
+        say('Erreur archivage N-1 : ' + err.message);
+      }
     });
 
     $('restore').addEventListener('change', async e => {
@@ -2048,7 +2558,8 @@
             id: x.id || `imp_${Date.now()}_${idx}`,
             pompierId: x.pompierId || currentUser.id,
             pompierNom: x.pompierNom || currentUser.name,
-            sector: String(x.sector || '').trim()
+            sector: String(x.sector || '').trim(),
+            paymentMethod: ['cash', 'check', 'card'].includes(x.paymentMethod) ? x.paymentMethod : 'cash'
           };
           batch.set(doc(db, 'records', item.id), item);
           return item;
@@ -2088,8 +2599,8 @@
       }
     });
 
-    // Initialisation surveillance d'inactivité et reconnexion
     setupInactivityListeners();
+    updateNetworkBadge();
 
     (async () => {
       let savedSessionId = null;
