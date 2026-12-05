@@ -166,6 +166,18 @@
       font-size: .85rem;
       color: #78350f;
     }
+    .checkbox-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      margin: 10px 0 4px;
+      cursor: pointer;
+    }
+    .checkbox-inline input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+    }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
     #message, #authMessage, #signupMessage {
@@ -485,36 +497,40 @@
             <label for="address">Adresse complète *</label>
             <input id="address" required placeholder="Ex. 12 rue des Écoles, 22260 Plouëc-du-Trieux">
 
+            <label class="checkbox-inline" for="isBuildingLot">
+              <input id="isBuildingLot" type="checkbox">
+              Ajouter un lot / appartement (détails d'immeuble)
+            </label>
+
+            <div id="buildingUnitField" class="hidden">
+              <label for="unitLabel">Immeuble / étage / appartement</label>
+              <input id="unitLabel" placeholder="Ex. Bât. A - Appt 2 ou Boîte 4">
+            </div>
+
             <div class="row">
-              <div>
-                <label for="unitLabel">Immeuble / étage / appartement (optionnel)</label>
-                <input id="unitLabel" placeholder="Ex. Bât. A - Appt 2 ou Boîte 4">
-              </div>
               <div>
                 <label for="sector">Secteur / quartier / village</label>
                 <input id="sector" list="sectorsDatalist" placeholder="Secteur ou quartier">
                 <datalist id="sectorsDatalist"></datalist>
                 <p class="muted hidden" id="sectorLockHint" style="margin:4px 0 0">Secteur verrouillé sur votre affectation.</p>
               </div>
-            </div>
-
-            <div class="row">
               <div>
                 <label for="date">Date du passage</label>
                 <input id="date" type="date">
               </div>
-              <div>
-                <label for="status">État du passage</label>
-                <select id="status">
-                  <option value="todo">À faire</option>
-                  <option value="done">Visité</option>
-                  <option value="absent">Absent – à repasser</option>
-                  <option value="refused">Refus</option>
-                </select>
-              </div>
             </div>
 
-            <div class="row">
+            <div>
+              <label for="status">État du passage</label>
+              <select id="status">
+                <option value="todo">À faire</option>
+                <option value="done">Visité</option>
+                <option value="absent">Absent – à repasser</option>
+                <option value="refused">Refus</option>
+              </select>
+            </div>
+
+            <div class="row hidden" id="repassFields">
               <div>
                 <label for="repassDate">Date de repasse prévue</label>
                 <input id="repassDate" type="date">
@@ -828,6 +844,23 @@
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+
+    function syncRepassFieldsVisibility() {
+      const show = $('status').value === 'absent';
+      $('repassFields').classList.toggle('hidden', !show);
+      if (!show) {
+        $('repassDate').value = '';
+        $('repassSlot').value = '';
+      }
+    }
+
+    function syncBuildingUnitVisibility() {
+      const checked = $('isBuildingLot').checked;
+      $('buildingUnitField').classList.toggle('hidden', !checked);
+      if (!checked) {
+        $('unitLabel').value = '';
+      }
+    }
 
     function distanceMeters(lat1, lon1, lat2, lon2) {
       const toRad = d => d * Math.PI / 180;
@@ -1767,11 +1800,14 @@
       $('qty').value = 0;
       $('don').value = 0;
       $('paymentMethod').value = 'cash';
+      $('isBuildingLot').checked = false;
       $('formTitle').textContent = 'Ajouter une adresse';
       $('submitBtn').textContent = "Ajouter l'adresse";
       $('cancelBtn').classList.add('hidden');
       $('coords').textContent = '';
       syncSectorInputLock();
+      syncRepassFieldsVisibility();
+      syncBuildingUnitVisibility();
       refreshN1MatchBox();
     }
 
@@ -1783,6 +1819,9 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
+
+    $('status').addEventListener('change', syncRepassFieldsVisibility);
+    $('isBuildingLot').addEventListener('change', syncBuildingUnitVisibility);
 
     $('sortByProximityBtn').addEventListener('click', () => {
       if (proximitySortActive) {
@@ -1992,6 +2031,8 @@
         return say('Saisissez d’abord l’adresse de l’immeuble avant d’ajouter un lot.');
       }
       editing = null;
+      $('isBuildingLot').checked = true;
+      syncBuildingUnitVisibility();
       $('formTitle').textContent = 'Ajouter un lot / appartement';
       $('submitBtn').textContent = "Ajouter ce lot";
       $('cancelBtn').classList.remove('hidden');
@@ -2316,7 +2357,7 @@
       if (!currentUser) return;
       const addr = $('address').value.trim();
       if (!addr) return;
-      const unitLabel = $('unitLabel').value.trim();
+      const unitLabel = $('isBuildingLot').checked ? $('unitLabel').value.trim() : '';
 
       const duplicate = records.find(x =>
         x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') &&
@@ -2328,6 +2369,10 @@
       const sectorClean = isAdmin()
         ? $('sector').value.trim()
         : String(currentUser.sector || '').trim();
+
+      const statusVal = $('status').value;
+      const repassDateVal = statusVal === 'absent' ? $('repassDate').value : '';
+      const repassSlotVal = statusVal === 'absent' ? $('repassSlot').value.trim() : '';
 
       const old = records.find(x => x.id === editing);
       let lat = lastGPS?.lat ?? old?.lat ?? null;
@@ -2356,9 +2401,9 @@
           unitLabel,
           sector: sectorClean,
           date: $('date').value,
-          status: $('status').value,
-          repassDate: $('repassDate').value,
-          repassSlot: $('repassSlot').value.trim(),
+          status: statusVal,
+          repassDate: repassDateVal,
+          repassSlot: repassSlotVal,
           qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
           don: Math.max(0, Number($('don').value) || 0),
           paymentMethod: ['cash', 'check', 'card'].includes($('paymentMethod').value) ? $('paymentMethod').value : 'cash',
@@ -2407,10 +2452,13 @@
         if (b.dataset.action === 'edit') {
           editing = x.id;
           $('address').value = x.addr;
+          $('isBuildingLot').checked = Boolean(x.unitLabel);
+          syncBuildingUnitVisibility();
           $('unitLabel').value = x.unitLabel || '';
           $('sector').value = isAdmin() ? x.sector : String(currentUser.sector || '');
           $('date').value = x.date;
           $('status').value = x.status;
+          syncRepassFieldsVisibility();
           $('repassDate').value = x.repassDate || '';
           $('repassSlot').value = x.repassSlot || '';
           $('qty').value = x.qty;
@@ -2425,7 +2473,11 @@
           $('formTitle').scrollIntoView({ behavior: 'smooth' });
         } else if (b.dataset.action === 'done' || b.dataset.action === 'absent') {
           x.status = b.dataset.action;
-          if (x.status === 'done' && !x.date) x.date = today();
+          if (x.status === 'done') {
+            if (!x.date) x.date = today();
+            x.repassDate = '';
+            x.repassSlot = '';
+          }
           saveLocalSnapshot();
           try {
             await upsertRecordInCloud(x);
