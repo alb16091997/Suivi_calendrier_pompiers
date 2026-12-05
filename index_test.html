@@ -449,6 +449,13 @@
             <div id="globalBreakdown" class="breakdown"></div>
           </div>
 
+          <!-- RÉCAPITULATIF PAR POMPIER RÉSERVÉ ADMIN / BUREAU AMICALE -->
+          <div class="global-view" id="adminPompierSummaryBox">
+            <h3>Récapitulatif détaillé par pompier</h3>
+            <p class="muted">Compare l'activité, les calendriers distribués, les dons et les modes de paiement de chaque profil.</p>
+            <div id="pompierSummary" class="sector-summary-list"></div>
+          </div>
+
           <!-- RÉCAPITULATIF PAR SECTEUR RÉSERVÉ ADMIN / BUREAU AMICALE -->
           <div class="global-view" id="adminSectorSummaryBox">
             <h3>Récapitulatif global par secteur (tous pompiers)</h3>
@@ -623,6 +630,31 @@
           </div>
         </section>
 
+        <!-- MODIFIER MON CODE PIN -->
+        <section class="panel" id="changePinPanel">
+          <h2>Modifier mon code PIN</h2>
+          <p class="muted">Changez votre code PIN personnel (4 caractères minimum).</p>
+          <form id="changePinForm" novalidate>
+            <div class="row">
+              <div>
+                <label for="currentPinInput">Code PIN actuel *</label>
+                <input id="currentPinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN actuel">
+              </div>
+              <div>
+                <label for="newPinInput">Nouveau code PIN (4 min.) *</label>
+                <input id="newPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Nouveau PIN">
+              </div>
+              <div>
+                <label for="confirmPinInput">Confirmer le nouveau PIN *</label>
+                <input id="confirmPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Confirmer PIN">
+              </div>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="primary" type="submit">Mettre à jour mon PIN</button>
+            </div>
+          </form>
+        </section>
+
         <!-- SECTION RÉSERVÉE AUX ADMIN : GESTION DES PROFILS, RÔLES ET SECTEURS -->
         <section class="panel admin-only" id="adminProfilesPanel">
           <h2>Administration des profils et droits</h2>
@@ -689,15 +721,22 @@
           <h2>Exporter, historique N-1 et sauvegarder</h2>
           <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
           <div class="row">
-            <button class="primary" id="csvBtn" type="button">Exporter en CSV</button>
+            <button class="primary" id="csvBtn" type="button">Exporter mon CSV</button>
             <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
           </div>
+
+          <div class="global-view" id="globalExportTools" style="margin-top:10px">
+            <div class="row">
+              <button class="primary" id="globalCsvBtn" type="button">📊 Exporter CSV global (toutes tournées)</button>
+            </div>
+          </div>
+
+          <p class="muted" id="n1ArchiveInfo" style="margin:10px 0 0"></p>
 
           <div class="admin-only" id="adminDataTools">
             <div class="row" style="margin-top:10px">
               <button id="archiveN1Btn" type="button">📚 Archiver campagne actuelle en N-1 (Admin)</button>
             </div>
-            <p class="muted" id="n1ArchiveInfo" style="margin:6px 0 0"></p>
 
             <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
             <input id="restore" type="file" accept=".json,application/json">
@@ -836,6 +875,7 @@
     let users = [];
     let sectors = [];
     let historyN1Records = [];
+    let historyN1Meta = null;
     let currentUser = null;
     let records = [];
     let allCloudRecords = [];
@@ -951,6 +991,7 @@
           users,
           sectors,
           historyN1Records,
+          historyN1Meta,
           allCloudRecords,
           userTarget,
           globalTarget
@@ -966,6 +1007,7 @@
         if (Array.isArray(parsed.users) && parsed.users.length) users = parsed.users;
         if (Array.isArray(parsed.sectors) && parsed.sectors.length) sectors = parsed.sectors;
         if (Array.isArray(parsed.historyN1Records)) historyN1Records = parsed.historyN1Records;
+        if (parsed.historyN1Meta) historyN1Meta = parsed.historyN1Meta;
         if (Array.isArray(parsed.allCloudRecords)) allCloudRecords = parsed.allCloudRecords;
         userTarget = Number(parsed.userTarget || 0);
         globalTarget = Number(parsed.globalTarget || 0);
@@ -1157,6 +1199,13 @@
       return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     };
 
+    const nowFormatted = () => {
+      return new Date().toLocaleString('fr-FR', {
+        dateStyle: 'short',
+        timeStyle: 'short'
+      });
+    };
+
     const money = n => Number(n || 0).toLocaleString('fr-FR', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
@@ -1297,6 +1346,11 @@
         const list = [];
         snap.forEach(d => list.push({ id: d.id, ...d.data() }));
         historyN1Records = list;
+
+        const metaSnap = await getDoc(doc(db, 'config', 'history_n1_meta'));
+        if (metaSnap.exists()) {
+          historyN1Meta = metaSnap.data() || null;
+        }
         saveLocalSnapshot();
       } catch (_) {}
     }
@@ -1419,6 +1473,7 @@
               <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}" style="width:auto; padding:6px 9px; font-size:.82rem">
                 ${sectorOptions}
               </select>
+              <button type="button" data-role-action="reset-pin" data-id="${esc(u.id)}">Réinitialiser PIN</button>
               <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
                 ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
               </button>
@@ -1454,12 +1509,40 @@
       let totalQty = 0;
       let totalDon = 0;
 
-      const perUser = users.map(u => {
-        const list = sourceRecords.filter(x => x.pompierId === u.id);
+      const userMap = new Map();
+      users.forEach(u => {
+        userMap.set(u.id, {
+          id: u.id,
+          name: u.name,
+          role: u.role,
+          bureauAmicale: !!u.bureauAmicale,
+          sector: u.sector,
+          list: []
+        });
+      });
+
+      sourceRecords.forEach(item => {
+        const pid = item.pompierId || 'inconnu';
+        if (!userMap.has(pid)) {
+          userMap.set(pid, {
+            id: pid,
+            name: item.pompierNom || pid,
+            role: 'user',
+            bureauAmicale: false,
+            sector: item.sector || '',
+            list: []
+          });
+        }
+        userMap.get(pid).list.push(item);
+      });
+
+      const perUser = Array.from(userMap.values()).map(u => {
+        const list = u.list;
         const qty = list.reduce((s, x) => s + Number(x.qty || 0), 0);
         const don = list.reduce((s, x) => s + Number(x.don || 0), 0);
         const done = list.filter(x => x.status === 'done').length;
         const absent = list.filter(x => x.status === 'absent').length;
+        const payments = computePayments(list);
 
         totalAddresses += list.length;
         totalDone += done;
@@ -1470,14 +1553,17 @@
         return {
           id: u.id,
           name: u.name,
+          role: u.role,
+          bureauAmicale: u.bureauAmicale,
           sector: u.sector,
           addresses: list.length,
           done,
           absent,
           qty,
-          don
+          don,
+          payments
         };
-      });
+      }).sort((a, b) => (b.qty - a.qty) || (b.don - a.don) || a.name.localeCompare(b.name, 'fr'));
 
       return { totalAddresses, totalDone, totalAbsent, totalQty, totalDon, perUser };
     }
@@ -1725,9 +1811,14 @@
       $('repassCount').textContent = records.filter(hasRepass).length;
       $('paymentBreakdown').textContent = formatPaymentsCompact(computePayments(records));
 
-      $('n1ArchiveInfo').textContent = historyN1Records.length
-        ? `${historyN1Records.length} fiche(s) en archive N-1.`
-        : 'Aucune archive N-1 enregistrée pour le moment.';
+      if (historyN1Meta) {
+        $('n1ArchiveInfo').textContent =
+          `Dernière archive N-1 : ${historyN1Meta.archivedAt || 'date inconnue'} · ${Number(historyN1Meta.count || historyN1Records.length)} fiche(s) · ${Number(historyN1Meta.totalQty || 0)} cal. · ${money(historyN1Meta.totalDon || 0)}`;
+      } else if (historyN1Records.length) {
+        $('n1ArchiveInfo').textContent = `${historyN1Records.length} fiche(s) en archive N-1.`;
+      } else {
+        $('n1ArchiveInfo').textContent = 'Aucune archive N-1 enregistrée pour le moment.';
+      }
 
       if (canViewGlobal()) {
         const globalStats = computeGlobalStats(allCloudRecords);
@@ -1749,6 +1840,28 @@
           .map(u => `<span class="breakdown-chip">🚒 <strong>${esc(u.name)}</strong>${u.sector ? ` (${esc(u.sector)})` : ''} : ${u.qty} cal. · ${u.done} visitées · ${esc(money(u.don))}</span>`)
           .join('');
 
+        $('pompierSummary').innerHTML = globalStats.perUser.map(u => {
+          const tags = [
+            u.role === 'admin' ? 'Admin' : 'Pompier',
+            u.bureauAmicale ? 'Bureau amicale' : '',
+            u.sector ? `Secteur : ${u.sector}` : ''
+          ].filter(Boolean).join(' · ');
+
+          return `
+            <div class="sector-card">
+              <div class="sector-card-head">
+                <strong>🚒 ${esc(u.name)}</strong>
+                <span class="pill">${u.qty} cal.</span>
+              </div>
+              <div class="sector-metrics">
+                <strong>${esc(money(u.don))}</strong> · ${u.done} visitée(s) / ${u.addresses} fiche(s) · ${u.absent} absent(s)<br>
+                <span class="muted">Paiements (Esp / Chq / CB) : ${esc(formatPaymentsCompact(u.payments))}</span><br>
+                <span class="muted">${esc(tags || 'Aucun secteur attribué')}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
         $('sectorSummary').innerHTML = sectorStats.map(s => {
           const pompiersText = s.pompiers.size > 0
             ? Array.from(s.pompiers).join(', ')
@@ -1768,6 +1881,7 @@
         }).join('');
       } else {
         $('globalBreakdown').innerHTML = '';
+        $('pompierSummary').innerHTML = '';
         $('sectorSummary').innerHTML = '';
       }
 
@@ -1861,6 +1975,30 @@
       a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function buildCsvFromRecords(sourceList) {
+      const rows = [
+        ['Identifiant pompier', 'Pompier', 'Adresse', 'Lot / Appartement', 'Secteur', 'Date', 'Statut', 'Date repasse', 'Créneau repasse', 'Calendriers', 'Don (€)', 'Paiement', 'Observations', 'Latitude', 'Longitude'],
+        ...sourceList.map(x => [
+          x.pompierId || '',
+          x.pompierNom || '',
+          x.addr,
+          x.unitLabel || '',
+          x.sector,
+          x.date,
+          labels[x.status] || x.status || '',
+          x.repassDate || '',
+          x.repassSlot || '',
+          x.qty,
+          x.don,
+          paymentLabels[x.paymentMethod] || 'Espèces',
+          x.notes,
+          x.lat ?? '',
+          x.lon ?? ''
+        ])
+      ];
+      return '\ufeff' + rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
     }
 
     $('homeTab').addEventListener('click', () => setActiveTab('home'));
@@ -2000,6 +2138,38 @@
         saySignup(`Erreur création identifiant : ${err.message}`, 'error');
       } finally {
         $('signupSubmitBtn').disabled = false;
+      }
+    });
+
+    $('changePinForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const curPin = $('currentPinInput').value.trim();
+      const nextPin = $('newPinInput').value.trim();
+      const confPin = $('confirmPinInput').value.trim();
+
+      if (!curPin || !nextPin || !confPin) {
+        return say('Veuillez remplir les trois champs de code PIN.');
+      }
+      if (String(currentUser.pin) !== curPin) {
+        return say('Le code PIN actuel est incorrect.');
+      }
+      if (nextPin.length < 4) {
+        return say('Le nouveau code PIN doit contenir au moins 4 caractères.');
+      }
+      if (nextPin !== confPin) {
+        return say('La confirmation du nouveau code PIN ne correspond pas.');
+      }
+
+      try {
+        currentUser.pin = nextPin;
+        users = users.map(u => u.id === currentUser.id ? { ...u, pin: nextPin } : u);
+        await saveUserToCloud(currentUser);
+        $('changePinForm').reset();
+        say('Votre code PIN a bien été mis à jour.');
+      } catch (err) {
+        say('Erreur mise à jour PIN : ' + err.message);
       }
     });
 
@@ -2215,7 +2385,19 @@
       if (!targetUser) return;
 
       try {
-        if (btn.dataset.roleAction === 'toggle-role') {
+        if (btn.dataset.roleAction === 'reset-pin') {
+          const nextPin = prompt(`Nouveau code PIN (4 caractères min.) pour ${targetUser.name} :`, '1234');
+          if (nextPin === null) return;
+          const cleanPin = nextPin.trim();
+          if (cleanPin.length < 4) {
+            return say('Le code PIN doit contenir au moins 4 caractères.');
+          }
+          targetUser.pin = cleanPin;
+          if (currentUser && targetUser.id === currentUser.id) currentUser.pin = cleanPin;
+          await saveUserToCloud(targetUser);
+          render();
+          say(`Code PIN réinitialisé pour ${targetUser.name}.`);
+        } else if (btn.dataset.roleAction === 'toggle-role') {
           targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
           await saveUserToCloud(targetUser);
           render();
@@ -2550,28 +2732,28 @@
     $('sectorFilter').addEventListener('change', render);
 
     $('csvBtn').addEventListener('click', () => {
-      const rows = [
-        ['Identifiant pompier', 'Pompier', 'Adresse', 'Lot / Appartement', 'Secteur', 'Date', 'Statut', 'Date repasse', 'Créneau repasse', 'Calendriers', 'Don (€)', 'Paiement', 'Observations', 'Latitude', 'Longitude'],
-        ...records.map(x => [
-          x.pompierId || currentUser?.id || '',
-          x.pompierNom || currentUser?.name || '',
-          x.addr,
-          x.unitLabel || '',
-          x.sector,
-          x.date,
-          labels[x.status],
-          x.repassDate || '',
-          x.repassSlot || '',
-          x.qty,
-          x.don,
-          paymentLabels[x.paymentMethod] || 'Espèces',
-          x.notes,
-          x.lat ?? '',
-          x.lon ?? ''
-        ])
-      ];
-      const csv = rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
-      download('\ufeff' + csv, 'text/csv;charset=utf-8', `suivi_calendriers_${currentUser?.id || 'cloud'}.csv`);
+      download(
+        buildCsvFromRecords(records),
+        'text/csv;charset=utf-8',
+        `suivi_calendriers_${currentUser?.id || 'cloud'}.csv`
+      );
+    });
+
+    $('globalCsvBtn').addEventListener('click', () => {
+      if (!canViewGlobal()) {
+        return say('L’export CSV global est réservé au Bureau amicale et à l’Admin.');
+      }
+      const sortedAll = [...allCloudRecords].sort((a, b) =>
+        String(a.pompierNom || a.pompierId || '').localeCompare(String(b.pompierNom || b.pompierId || ''), 'fr') ||
+        String(a.sector || '').localeCompare(String(b.sector || ''), 'fr') ||
+        String(a.addr || '').localeCompare(String(b.addr || ''), 'fr')
+      );
+      download(
+        buildCsvFromRecords(sortedAll),
+        'text/csv;charset=utf-8',
+        `suivi_calendriers_global_${today()}.csv`
+      );
+      say(`Export CSV global généré (${sortedAll.length} fiche(s) toutes tournées).`);
     });
 
     $('jsonBtn').addEventListener('click', () => {
@@ -2603,11 +2785,24 @@
           batch.set(doc(db, 'history_n1', histItem.id), histItem);
           return histItem;
         });
+
+        const totalQty = archivedList.reduce((s, item) => s + Number(item.qty || 0), 0);
+        const totalDon = archivedList.reduce((s, item) => s + Number(item.don || 0), 0);
+        const meta = {
+          archivedAt: nowFormatted(),
+          archivedBy: currentUser?.name || currentUser?.id || 'Admin',
+          count: archivedList.length,
+          totalQty,
+          totalDon
+        };
+        batch.set(doc(db, 'config', 'history_n1_meta'), meta);
+
         await batch.commit();
         historyN1Records = archivedList;
+        historyN1Meta = meta;
         saveLocalSnapshot();
         render();
-        say(`${archivedList.length} fiche(s) archivées en N-1.`);
+        say(`${archivedList.length} fiche(s) archivées en N-1 (${meta.archivedAt}).`);
       } catch (err) {
         say('Erreur archivage N-1 : ' + err.message);
       }
@@ -2726,3 +2921,4 @@
   </script>
 </body>
 </html>
+
