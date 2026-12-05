@@ -1,7 +1,7 @@
 const CACHE_NAME = 'calendriers-pompiers-v1';
 const ASSETS_TO_CACHE = [
   './',
-  './index.html',
+  './index_test.html',
   './manifest.json',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
