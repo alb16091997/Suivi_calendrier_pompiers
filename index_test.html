@@ -393,13 +393,14 @@
         </div>
       </div>
 
-      <nav class="tabs">
-        <button id="homeTab" class="active" type="button">📋 Gestion</button>
+      <nav class="tabs" aria-label="Navigation principale">
+        <button id="dashboardTab" class="active" type="button">📊 Tableau de bord</button>
+        <button id="homeTab" type="button">📋 Gestion</button>
         <button id="mapTab" type="button">🗺️ Carte</button>
       </nav>
 
-      <!-- VUE GESTION -->
-      <div id="homeView">
+      <!-- ONGLET 1 (PAR DÉFAUT) : TABLEAUX DE BORD -->
+      <div id="dashboardView">
         <section class="panel">
           <h2>Tableau de bord</h2>
 
@@ -455,7 +456,10 @@
             <div id="sectorSummary" class="sector-summary-list"></div>
           </div>
         </section>
+      </div>
 
+      <!-- ONGLET 2 : GESTION DES ADRESSES -->
+      <div id="homeView" class="hidden">
         <!-- GESTION DES SECTEURS & PRÉCHARGEMENT ADRESSE (BAN) -->
         <section class="panel admin-only" id="adminSectorsPanel">
           <h2>Secteurs de tournées & préchargement des adresses</h2>
@@ -704,11 +708,10 @@
           <p class="muted" id="restrictedInfo">Votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Les statistiques globales et la consultation de toutes les adresses sont réservées au Bureau amicale et à l'Admin. La gestion des profils, l'import JSON et la suppression globale restent réservés à l'Admin.</p>
         </section>
 
-        <p id="message" role="status" aria-live="polite"></p>
         <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
       </div>
 
-      <!-- VUE CARTE -->
+      <!-- ONGLET 3 : CARTE -->
       <div id="mapView" class="hidden">
         <section class="panel">
           <h2>Carte des distributions</h2>
@@ -744,6 +747,8 @@
           </div>
         </section>
       </div>
+
+      <p id="message" role="status" aria-live="polite"></p>
     </div>
   </div>
 
@@ -851,6 +856,30 @@
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+
+    function setActiveTab(tabName) {
+      const isHome = tabName === 'home';
+      const isDash = tabName === 'dashboard';
+      const isMap = tabName === 'map';
+
+      $('homeView').classList.toggle('hidden', !isHome);
+      $('dashboardView').classList.toggle('hidden', !isDash);
+      $('mapView').classList.toggle('hidden', !isMap);
+
+      $('homeTab').classList.toggle('active', isHome);
+      $('dashboardTab').classList.toggle('active', isDash);
+      $('mapTab').classList.toggle('active', isMap);
+
+      if (isMap) {
+        initMapIfNeeded();
+        if (map) {
+          requestAnimationFrame(() => {
+            map.invalidateSize(true);
+            renderMap();
+          });
+        }
+      }
+    }
 
     function syncRepassFieldsVisibility() {
       const show = $('status').value === 'absent';
@@ -1564,6 +1593,7 @@
       applyRolePermissions();
       await syncAllCloudData();
       resetForm();
+      setActiveTab('dashboard');
       render();
       initMapIfNeeded();
       if (map) {
@@ -1832,6 +1862,10 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
+
+    $('homeTab').addEventListener('click', () => setActiveTab('home'));
+    $('dashboardTab').addEventListener('click', () => setActiveTab('dashboard'));
+    $('mapTab').addEventListener('click', () => setActiveTab('map'));
 
     $('status').addEventListener('change', syncRepassFieldsVisibility);
 
@@ -2249,27 +2283,6 @@
       $('listToggle').textContent = opening ? 'Masquer les adresses' : 'Afficher les adresses';
       $('listToggle').setAttribute('aria-expanded', String(opening));
       if (opening) $('search').focus({ preventScroll: true });
-    });
-
-    $('homeTab').addEventListener('click', () => {
-      $('homeView').classList.remove('hidden');
-      $('mapView').classList.add('hidden');
-      $('homeTab').classList.add('active');
-      $('mapTab').classList.remove('active');
-    });
-
-    $('mapTab').addEventListener('click', () => {
-      $('homeView').classList.add('hidden');
-      $('mapView').classList.remove('hidden');
-      $('homeTab').classList.remove('active');
-      $('mapTab').classList.add('active');
-      initMapIfNeeded();
-      if (map) {
-        requestAnimationFrame(() => {
-          map.invalidateSize(true);
-          renderMap();
-        });
-      }
     });
 
     $('mapFilter').addEventListener('change', renderMap);
