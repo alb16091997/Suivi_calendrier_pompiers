@@ -459,7 +459,7 @@
         <!-- GESTION DES SECTEURS & PRÉCHARGEMENT ADRESSE (BAN) -->
         <section class="panel admin-only" id="adminSectorsPanel">
           <h2>Secteurs de tournées & préchargement des adresses</h2>
-          <p class="muted">Ajoutez un secteur ou préchargez automatiquement des adresses depuis la Base Adresse Nationale (BAN).</p>
+          <p class="muted">Ajoutez un secteur ou préchargez des adresses (max. 25) en un clic depuis la Base Adresse Nationale.</p>
 
           <form id="sectorForm" class="row" style="align-items:flex-end">
             <div>
@@ -472,17 +472,13 @@
           </form>
 
           <div class="admin-subbox" style="margin-top:12px">
-            <label for="preloadQuery" style="margin-top:0">Précharger des adresses depuis la Base Adresse Nationale (commune, rue ou lieu-dit)</label>
+            <label for="preloadQuery" style="margin-top:0">Préchargement rapide d'adresses (commune, rue ou lieu-dit)</label>
             <div class="row" style="align-items:flex-end">
               <div>
-                <input id="preloadQuery" placeholder="Ex. Plouëc-du-Trieux ou Rue des Écoles Plouëc-du-Trieux">
-              </div>
-              <div>
-                <label for="preloadSectorTarget" style="margin-top:0">Secteur d'affectation</label>
-                <input id="preloadSectorTarget" list="sectorsDatalist" placeholder="Ex. Centre-bourg">
+                <input id="preloadQuery" placeholder="Ex. Rue des Écoles Plouëc-du-Trieux">
               </div>
               <div style="flex:0 0 auto">
-                <button type="button" id="preloadBanBtn">📥 Précharger (max 25)</button>
+                <button type="button" id="preloadBanBtn">📥 Précharger</button>
               </div>
             </div>
             <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
@@ -1992,17 +1988,17 @@
         $('preloadStatus').textContent = 'Saisissez une commune, une rue ou un lieu-dit.';
         return;
       }
-      const targetSector = $('preloadSectorTarget').value.trim() || $('sector').value.trim() || query;
+      const targetSector = $('sector').value.trim() || String(currentUser?.sector || '').trim() || query;
       $('preloadBanBtn').disabled = true;
-      $('preloadStatus').textContent = 'Recherche dans la Base Adresse Nationale…';
+      $('preloadStatus').textContent = 'Chargement…';
 
       try {
         const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=25`);
-        if (!res.ok) throw new Error('Service BAN indisponible');
+        if (!res.ok) throw new Error('Service indisponible');
         const data = await res.json();
         const features = data.features || [];
         if (!features.length) {
-          $('preloadStatus').textContent = 'Aucune adresse trouvée pour cette recherche.';
+          $('preloadStatus').textContent = 'Aucune adresse trouvée.';
           return;
         }
 
@@ -2049,10 +2045,9 @@
           saveLocalSnapshot();
         }
         render();
-        $('preloadStatus').textContent = `${addedCount} nouvelle(s) adresse(s) ajoutée(s) sur le secteur « ${targetSector} ».`;
-        say(`${addedCount} adresse(s) préchargée(s) depuis la BAN.`);
+        $('preloadStatus').textContent = `${addedCount} adresse(s) ajoutée(s) (${targetSector}).`;
       } catch (err) {
-        $('preloadStatus').textContent = 'Erreur BAN : ' + err.message;
+        $('preloadStatus').textContent = 'Erreur : ' + err.message;
       } finally {
         $('preloadBanBtn').disabled = false;
       }
