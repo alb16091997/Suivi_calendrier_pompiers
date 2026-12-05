@@ -166,18 +166,6 @@
       font-size: .85rem;
       color: #78350f;
     }
-    .checkbox-inline {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 600;
-      margin: 10px 0 4px;
-      cursor: pointer;
-    }
-    .checkbox-inline input[type="checkbox"] {
-      width: auto;
-      margin: 0;
-    }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
     .actions button { font-size: .82rem; padding: 7px 9px; }
     #message, #authMessage, #signupMessage {
@@ -496,11 +484,6 @@
           <form id="form">
             <label for="address">Adresse complète *</label>
             <input id="address" required placeholder="Ex. 12 rue des Écoles, 22260 Plouëc-du-Trieux">
-
-            <label class="checkbox-inline" for="isBuildingLot">
-              <input id="isBuildingLot" type="checkbox">
-              Ajouter un lot / appartement (détails d'immeuble)
-            </label>
 
             <div id="buildingUnitField" class="hidden">
               <label for="unitLabel">Immeuble / étage / appartement</label>
@@ -854,10 +837,9 @@
       }
     }
 
-    function syncBuildingUnitVisibility() {
-      const checked = $('isBuildingLot').checked;
-      $('buildingUnitField').classList.toggle('hidden', !checked);
-      if (!checked) {
+    function setBuildingUnitVisibility(visible) {
+      $('buildingUnitField').classList.toggle('hidden', !visible);
+      if (!visible) {
         $('unitLabel').value = '';
       }
     }
@@ -1800,14 +1782,13 @@
       $('qty').value = 0;
       $('don').value = 0;
       $('paymentMethod').value = 'cash';
-      $('isBuildingLot').checked = false;
       $('formTitle').textContent = 'Ajouter une adresse';
       $('submitBtn').textContent = "Ajouter l'adresse";
       $('cancelBtn').classList.add('hidden');
       $('coords').textContent = '';
       syncSectorInputLock();
       syncRepassFieldsVisibility();
-      syncBuildingUnitVisibility();
+      setBuildingUnitVisibility(false);
       refreshN1MatchBox();
     }
 
@@ -1821,7 +1802,6 @@
     }
 
     $('status').addEventListener('change', syncRepassFieldsVisibility);
-    $('isBuildingLot').addEventListener('change', syncBuildingUnitVisibility);
 
     $('sortByProximityBtn').addEventListener('click', () => {
       if (proximitySortActive) {
@@ -2026,15 +2006,10 @@
     });
 
     $('buildingLotBtn').addEventListener('click', () => {
-      const baseAddr = $('address').value.trim();
-      if (!baseAddr) {
-        return say('Saisissez d’abord l’adresse de l’immeuble avant d’ajouter un lot.');
-      }
       editing = null;
-      $('isBuildingLot').checked = true;
-      syncBuildingUnitVisibility();
+      setBuildingUnitVisibility(true);
       $('formTitle').textContent = 'Ajouter un lot / appartement';
-      $('submitBtn').textContent = "Ajouter ce lot";
+      $('submitBtn').textContent = 'Ajouter ce lot';
       $('cancelBtn').classList.remove('hidden');
 
       const curUnit = $('unitLabel').value.trim();
@@ -2049,7 +2024,9 @@
       $('don').value = 0;
       $('notes').value = '';
       $('unitLabel').focus();
-      say('Lot prêt à être renseigné pour la même adresse.');
+      say($('address').value.trim()
+        ? 'Lot prêt à être renseigné pour la même adresse.'
+        : 'Renseignez l’adresse et le lot / appartement.');
     });
 
     $('address').addEventListener('input', refreshN1MatchBox);
@@ -2357,7 +2334,9 @@
       if (!currentUser) return;
       const addr = $('address').value.trim();
       if (!addr) return;
-      const unitLabel = $('isBuildingLot').checked ? $('unitLabel').value.trim() : '';
+      const unitLabel = $('buildingUnitField').classList.contains('hidden')
+        ? ''
+        : $('unitLabel').value.trim();
 
       const duplicate = records.find(x =>
         x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') &&
@@ -2452,8 +2431,7 @@
         if (b.dataset.action === 'edit') {
           editing = x.id;
           $('address').value = x.addr;
-          $('isBuildingLot').checked = Boolean(x.unitLabel);
-          syncBuildingUnitVisibility();
+          setBuildingUnitVisibility(Boolean(x.unitLabel));
           $('unitLabel').value = x.unitLabel || '';
           $('sector').value = isAdmin() ? x.sector : String(currentUser.sector || '');
           $('date').value = x.date;
