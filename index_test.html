@@ -1,3 +1,8 @@
+Voici la version mise à jour avec :
+ * Boutons de statut à la place du menu déroulant (#status) :
+   * Quatre boutons cliquables (À faire, Visité, Absent – à repasser, Refus) qui mettent à jour l'état en direct, affichent/masquent automatiquement les champs de repasse (#repassFields), et gardent un champ caché synchronisé (#status) pour la compatibilité.
+ * Indicateur de file d'attente hors ligne (#pendingQueueBadge + pendingQueueCount) :
+   * Comptabilise les écritures effectuées hors ligne (ou échouées sur le réseau) dans Firestore (records, userTargets, config/global, users, sectors, history_n1) et les rejoue automatiquement dès le retour de la connexion ou lors d'un clic sur Actualiser.
 <!doctype html>
 <html lang="fr">
 <head>
@@ -95,6 +100,48 @@
     button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
     button.active-sort { background: #166534; color: white; border-color: #166534; }
     button:disabled { opacity: .55; cursor: wait; }
+
+    .status-btn-group {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .status-btn {
+      padding: 10px 8px;
+      font-size: .85rem;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #1e293b;
+      text-align: center;
+      line-height: 1.25;
+    }
+    .status-btn.active[data-status="todo"] {
+      background: #fffbeb;
+      border-color: #f59e0b;
+      color: #92400e;
+      box-shadow: inset 0 0 0 1px #f59e0b;
+    }
+    .status-btn.active[data-status="done"] {
+      background: #f0fdf4;
+      border-color: #16a34a;
+      color: #166534;
+      box-shadow: inset 0 0 0 1px #16a34a;
+    }
+    .status-btn.active[data-status="absent"] {
+      background: #fef2f2;
+      border-color: #dc2626;
+      color: #991b1b;
+      box-shadow: inset 0 0 0 1px #dc2626;
+    }
+    .status-btn.active[data-status="refused"] {
+      background: #f3f4f6;
+      border-color: #4b5563;
+      color: #1f2937;
+      box-shadow: inset 0 0 0 1px #4b5563;
+    }
+
     .quick-bar {
       display: flex;
       flex-wrap: wrap;
@@ -177,6 +224,17 @@
     }
     .net-online { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .net-offline { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .queue-badge {
+      display: inline-block;
+      font-size: .78rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+      background: #ffedd5;
+      color: #9a3412;
+      border: 1px solid #fdba74;
+    }
     .n1-box {
       background: #fffbeb;
       border: 1px solid #fde68a;
@@ -287,6 +345,7 @@
 
     @media (max-width: 640px) {
       .sector-summary-list { grid-template-columns: 1fr; }
+      .status-btn-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 560px) {
       body { padding: 10px; }
@@ -386,6 +445,7 @@
           <span id="currentRoleBadge" class="role-badge"></span>
           <span id="currentSectorBadge" class="sector-badge hidden"></span>
           <span id="networkStatusBadge" class="net-badge net-online">● En ligne</span>
+          <span id="pendingQueueBadge" class="queue-badge hidden">⏳ 0 en attente</span>
         </div>
         <div class="row" style="flex:0 0 auto">
           <button id="refreshBtn" type="button">🔄 Actualiser</button>
@@ -531,13 +591,14 @@
             </div>
 
             <div>
-              <label for="status">État du passage</label>
-              <select id="status">
-                <option value="todo">À faire</option>
-                <option value="done">Visité</option>
-                <option value="absent">Absent – à repasser</option>
-                <option value="refused">Refus</option>
-              </select>
+              <label>État du passage</label>
+              <input id="status" type="hidden" value="todo">
+              <div class="status-btn-group" id="statusButtons" role="group" aria-label="État du passage">
+                <button type="button" class="status-btn active" data-status="todo" aria-pressed="true">⏳ À faire</button>
+                <button type="button" class="status-btn" data-status="done" aria-pressed="false">✓ Visité</button>
+                <button type="button" class="status-btn" data-status="absent" aria-pressed="false">🔁 Absent / repasse</button>
+                <button type="button" class="status-btn" data-status="refused" aria-pressed="false">✕ Refus</button>
+              </div>
             </div>
 
             <div class="row hidden" id="repassFields">
@@ -836,6 +897,7 @@
     const SESSION_KEY = 'calendriers_pompiers_session_firebase_v1';
     const LAST_ACTIVITY_KEY = 'calendriers_pompiers_last_activity_v1';
     const OFFLINE_CACHE_KEY = 'calendriers_pompiers_offline_cache_v1';
+    const PENDING_QUEUE_KEY = 'calendriers_pompiers_pending_queue_v1';
     const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
     const WARNING_BEFORE_MS = 60 * 1000;
 
@@ -876,6 +938,8 @@
     let sectors = [];
     let historyN1Records = [];
     let historyN1Meta = null;
+    let pendingQueue = [];
+    let flushingQueue = false;
     let currentUser = null;
     let records = [];
     let allCloudRecords = [];
@@ -896,6 +960,124 @@
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+
+    function loadPendingQueue() {
+      try {
+        const raw = localStorage.getItem(PENDING_QUEUE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        pendingQueue = Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        pendingQueue = [];
+      }
+    }
+
+    function savePendingQueue() {
+      try {
+        localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(pendingQueue));
+      } catch (_) {}
+      updateQueueBadge();
+    }
+
+    function enqueueOperation(op) {
+      const idx = pendingQueue.findIndex(item => item.key && op.key && item.key === op.key);
+      if (idx >= 0) {
+        pendingQueue[idx] = { ...op, ts: Date.now() };
+      } else {
+        pendingQueue.push({ ...op, ts: Date.now() });
+      }
+      savePendingQueue();
+    }
+
+    async function executeOperation(op) {
+      if (op.type === 'set') {
+        await setDoc(doc(db, op.col, op.id), op.data);
+      } else if (op.type === 'delete') {
+        await deleteDoc(doc(db, op.col, op.id));
+      } else if (op.type === 'batchSet') {
+        const batch = writeBatch(db);
+        (op.items || []).forEach(entry => {
+          batch.set(doc(db, op.col, entry.id), entry.data);
+        });
+        await batch.commit();
+      } else if (op.type === 'batchDelete') {
+        const batch = writeBatch(db);
+        (op.ids || []).forEach(id => {
+          batch.delete(doc(db, op.col, id));
+        });
+        await batch.commit();
+      }
+    }
+
+    async function flushPendingQueue() {
+      if (flushingQueue || !pendingQueue.length || navigator.onLine === false) return;
+      flushingQueue = true;
+      updateQueueBadge();
+      const remaining = [];
+      for (const op of pendingQueue) {
+        try {
+          await executeOperation(op);
+        } catch (_) {
+          remaining.push(op);
+        }
+      }
+      pendingQueue = remaining;
+      savePendingQueue();
+      flushingQueue = false;
+      updateQueueBadge();
+    }
+
+    async function syncDocOrQueue(colName, docId, data, queueKey) {
+      if (navigator.onLine === false) {
+        enqueueOperation({ type: 'set', col: colName, id: docId, data, key: queueKey || `${colName}/${docId}` });
+        return false;
+      }
+      try {
+        await setDoc(doc(db, colName, docId), data);
+        return true;
+      } catch (_) {
+        enqueueOperation({ type: 'set', col: colName, id: docId, data, key: queueKey || `${colName}/${docId}` });
+        return false;
+      }
+    }
+
+    async function deleteDocOrQueue(colName, docId, queueKey) {
+      if (navigator.onLine === false) {
+        enqueueOperation({ type: 'delete', col: colName, id: docId, key: queueKey || `del/${colName}/${docId}` });
+        return false;
+      }
+      try {
+        await deleteDoc(doc(db, colName, docId));
+        return true;
+      } catch (_) {
+        enqueueOperation({ type: 'delete', col: colName, id: docId, key: queueKey || `del/${colName}/${docId}` });
+        return false;
+      }
+    }
+
+    function updateQueueBadge() {
+      const badge = $('pendingQueueBadge');
+      if (!badge) return;
+      const count = pendingQueue.length;
+      if (count > 0 || flushingQueue) {
+        badge.textContent = flushingQueue
+          ? `⏳ Synchro (${count})…`
+          : `⏳ ${count} en attente`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function setStatusValue(statusVal) {
+      const valid = ['todo', 'done', 'absent', 'refused'].includes(statusVal) ? statusVal : 'todo';
+      $('status').value = valid;
+      document.querySelectorAll('#statusButtons .status-btn').forEach(btn => {
+        const active = btn.dataset.status === valid;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      syncRepassFieldsVisibility();
+    }
 
     function setActiveTab(tabName) {
       const isHome = tabName === 'home';
@@ -969,11 +1151,17 @@
       if (!badge) return;
       badge.textContent = online ? '● En ligne' : '○ Hors-ligne (cache actif)';
       badge.className = 'net-badge ' + (online ? 'net-online' : 'net-offline');
+      updateQueueBadge();
     }
 
     window.addEventListener('online', () => {
       updateNetworkBadge();
-      if (currentUser) syncAllCloudData().then(render).catch(() => {});
+      if (currentUser) {
+        flushPendingQueue()
+          .then(() => syncAllCloudData())
+          .then(render)
+          .catch(() => {});
+      }
     });
     window.addEventListener('offline', updateNetworkBadge);
 
@@ -1299,7 +1487,8 @@
             sector: String(u.sector || '').trim()
           });
         });
-        users = list.length > 0 ? list : [...DEFAULT_USERS];
+        if (list.length > 0) users = list;
+        else if (!users.length) users = [...DEFAULT_USERS];
         saveLocalSnapshot();
       } catch (err) {
         loadLocalSnapshot();
@@ -1308,8 +1497,7 @@
     }
 
     async function saveUserToCloud(userObj) {
-      saveLocalSnapshot();
-      await setDoc(doc(db, 'users', userObj.id), {
+      const payload = {
         id: userObj.id,
         matricule: String(userObj.matricule || userObj.id).trim(),
         name: userObj.name,
@@ -1317,12 +1505,14 @@
         role: userObj.role === 'admin' ? 'admin' : 'user',
         bureauAmicale: userObj.bureauAmicale === true,
         sector: String(userObj.sector || '').trim()
-      });
+      };
+      saveLocalSnapshot();
+      return syncDocOrQueue('users', userObj.id, payload, `users/${userObj.id}`);
     }
 
     async function deleteUserFromCloud(userId) {
-      await deleteDoc(doc(db, 'users', userId));
       saveLocalSnapshot();
+      return deleteDocOrQueue('users', userId, `del/users/${userId}`);
     }
 
     async function loadSectorsFromCloud() {
@@ -1333,7 +1523,11 @@
           const name = String(d.data()?.name || '').trim();
           if (name) names.push(name);
         });
-        sectors = names.length > 0 ? names.sort((a, b) => a.localeCompare(b, 'fr')) : [...DEFAULT_SECTORS];
+        if (names.length > 0) {
+          sectors = names.sort((a, b) => a.localeCompare(b, 'fr'));
+        } else if (!sectors.length) {
+          sectors = [...DEFAULT_SECTORS];
+        }
         saveLocalSnapshot();
       } catch (_) {
         if (!sectors.length) sectors = [...DEFAULT_SECTORS];
@@ -1345,7 +1539,9 @@
         const snap = await getDocs(collection(db, 'history_n1'));
         const list = [];
         snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-        historyN1Records = list;
+        if (list.length > 0 || navigator.onLine !== false) {
+          historyN1Records = list;
+        }
 
         const metaSnap = await getDoc(doc(db, 'config', 'history_n1_meta'));
         if (metaSnap.exists()) {
@@ -1362,13 +1558,17 @@
         sectors.push(clean);
         sectors.sort((a, b) => a.localeCompare(b, 'fr'));
         saveLocalSnapshot();
-        await setDoc(doc(db, 'sectors', slugSectorId(clean)), { name: clean });
+        const sid = slugSectorId(clean);
+        await syncDocOrQueue('sectors', sid, { name: clean }, `sectors/${sid}`);
       }
     }
 
     async function syncAllCloudData() {
       if (!currentUser) return;
       updateNetworkBadge();
+      if (navigator.onLine !== false && pendingQueue.length > 0) {
+        await flushPendingQueue();
+      }
       await loadUsersFromCloud();
       await loadSectorsFromCloud();
       await loadHistoryN1FromCloud();
@@ -1410,12 +1610,12 @@
 
     async function upsertRecordInCloud(item) {
       saveLocalSnapshot();
-      await setDoc(doc(db, 'records', item.id), item);
+      return syncDocOrQueue('records', item.id, item, `records/${item.id}`);
     }
 
     async function deleteRecordInCloud(id) {
       saveLocalSnapshot();
-      await deleteDoc(doc(db, 'records', id));
+      return deleteDocOrQueue('records', id, `del/records/${id}`);
     }
 
     function applyRolePermissions() {
@@ -1958,12 +2158,12 @@
       $('qty').value = 0;
       $('don').value = 0;
       $('paymentMethod').value = 'cash';
+      setStatusValue('todo');
       $('formTitle').textContent = 'Ajouter une adresse';
       $('submitBtn').textContent = "Ajouter l'adresse";
       $('cancelBtn').classList.add('hidden');
       $('coords').textContent = '';
       syncSectorInputLock();
-      syncRepassFieldsVisibility();
       setBuildingUnitVisibility(false);
       refreshN1MatchBox();
     }
@@ -2005,7 +2205,11 @@
     $('dashboardTab').addEventListener('click', () => setActiveTab('dashboard'));
     $('mapTab').addEventListener('click', () => setActiveTab('map'));
 
-    $('status').addEventListener('change', syncRepassFieldsVisibility);
+    $('statusButtons').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-status]');
+      if (!btn) return;
+      setStatusValue(btn.dataset.status);
+    });
 
     $('quickDonationBar').addEventListener('click', e => {
       const btn = e.target.closest('button');
@@ -2017,7 +2221,7 @@
         const curDon = Math.max(0, Number($('don').value) || 0);
         const added = Number(btn.dataset.quickDon);
         $('don').value = Number((curDon + added).toFixed(2));
-        if ($('status').value === 'todo') $('status').value = 'done';
+        if ($('status').value === 'todo') setStatusValue('done');
       } else if (btn.dataset.quickReset) {
         $('qty').value = 0;
         $('don').value = 0;
@@ -2105,7 +2309,7 @@
       }
 
       $('signupSubmitBtn').disabled = true;
-      saySignup('Création de l’identifiant dans Firestore…', 'ok');
+      saySignup('Création de l’identifiant…', 'ok');
 
       try {
         await seedDefaultsIfNeeded();
@@ -2129,11 +2333,16 @@
           bureauAmicale: false,
           sector: ''
         };
-        await saveUserToCloud(newUser);
+        const synced = await saveUserToCloud(newUser);
         users.push(newUser);
         $('signupForm').reset();
         openLoginPage(matriculeRaw);
-        sayAuth(`Identifiant créé pour ${nameClean} (matricule : ${matriculeRaw}). Vous pouvez vous connecter.`, 'ok');
+        sayAuth(
+          synced
+            ? `Identifiant créé pour ${nameClean} (matricule : ${matriculeRaw}). Vous pouvez vous connecter.`
+            : `Identifiant créé pour ${nameClean} (enregistré localement, mise en file d'attente de synchro).`,
+          'ok'
+        );
       } catch (err) {
         saySignup(`Erreur création identifiant : ${err.message}`, 'error');
       } finally {
@@ -2165,9 +2374,11 @@
       try {
         currentUser.pin = nextPin;
         users = users.map(u => u.id === currentUser.id ? { ...u, pin: nextPin } : u);
-        await saveUserToCloud(currentUser);
+        const synced = await saveUserToCloud(currentUser);
         $('changePinForm').reset();
-        say('Votre code PIN a bien été mis à jour.');
+        say(synced
+          ? 'Votre code PIN a bien été mis à jour.'
+          : 'Code PIN mis à jour (enregistré hors-ligne, en attente de synchro).');
       } catch (err) {
         say('Erreur mise à jour PIN : ' + err.message);
       }
@@ -2182,7 +2393,7 @@
       if (!$('sector').value.trim()) $('sector').value = name;
       $('newSectorName').value = '';
       render();
-      say(`Secteur « ${name} » synchronisé dans Firestore.`);
+      say(`Secteur « ${name} » enregistré.`);
     });
 
     $('preloadBanBtn').addEventListener('click', async () => {
@@ -2208,7 +2419,7 @@
 
         await ensureSectorExists(targetSector);
         const existingSet = new Set(allCloudRecords.map(r => `${String(r.addr || '').toLocaleLowerCase('fr')}|${String(r.unitLabel || '').toLocaleLowerCase('fr')}`));
-        const batch = writeBatch(db);
+        const toAdd = [];
         let addedCount = 0;
 
         for (let i = 0; i < features.length; i++) {
@@ -2238,15 +2449,37 @@
             lat: Number.isFinite(lat) ? lat : null,
             lon: Number.isFinite(lon) ? lon : null
           };
-          batch.set(doc(db, 'records', item.id), item);
           records.push(item);
           allCloudRecords.push(item);
+          toAdd.push({ id: item.id, data: item });
           addedCount++;
         }
 
-        if (addedCount > 0) {
-          await batch.commit();
+        if (toAdd.length > 0) {
           saveLocalSnapshot();
+          if (navigator.onLine === false) {
+            toAdd.forEach(entry => enqueueOperation({
+              type: 'set',
+              col: 'records',
+              id: entry.id,
+              data: entry.data,
+              key: `records/${entry.id}`
+            }));
+          } else {
+            try {
+              const batch = writeBatch(db);
+              toAdd.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
+              await batch.commit();
+            } catch (_) {
+              toAdd.forEach(entry => enqueueOperation({
+                type: 'set',
+                col: 'records',
+                id: entry.id,
+                data: entry.data,
+                key: `records/${entry.id}`
+              }));
+            }
+          }
         }
         render();
         $('preloadStatus').textContent = `${addedCount} adresse(s) ajoutée(s) (${targetSector}).`;
@@ -2292,7 +2525,7 @@
       $('adminNewSectorName').value = '';
       render();
       $('newUserSector').value = name;
-      say(`Secteur « ${name} » créé dans Firestore.`);
+      say(`Secteur « ${name} » créé.`);
     });
 
     $('toggleLoginPin').addEventListener('click', () => {
@@ -2367,11 +2600,13 @@
       try {
         if (sectorClean) await ensureSectorExists(sectorClean);
         const newUser = { id: idClean, matricule: rawId, name: nameClean, pin: pinClean, role: roleClean, bureauAmicale: bureauAmicaleClean, sector: sectorClean };
-        await saveUserToCloud(newUser);
+        const synced = await saveUserToCloud(newUser);
         users.push(newUser);
         $('registerForm').reset();
         render();
-        say(`Profil « ${nameClean} » enregistré dans Firestore.`);
+        say(synced
+          ? `Profil « ${nameClean} » enregistré dans Firestore.`
+          : `Profil « ${nameClean} » enregistré (en file d'attente de synchro).`);
       } catch (err) {
         say('Erreur création profil : ' + err.message);
       }
@@ -2448,7 +2683,9 @@
       try {
         await syncAllCloudData();
         render();
-        say('Données synchronisées.');
+        say(pendingQueue.length
+          ? `Données actualisées (${pendingQueue.length} opération(s) encore en attente hors-ligne).`
+          : 'Données synchronisées.');
       } catch (err) {
         say('Erreur synchronisation : ' + err.message);
       } finally {
@@ -2474,14 +2711,9 @@
       if (!currentUser) return;
       userTarget = Math.max(0, Number($('targetQty').value) || 0);
       saveLocalSnapshot();
-      try {
-        await setDoc(doc(db, 'userTargets', currentUser.id), { targetQty: userTarget });
-        render();
-        say('Objectif personnel enregistré.');
-      } catch (err) {
-        render();
-        say('Objectif personnel enregistré localement (synchronisation en attente).');
-      }
+      const synced = await syncDocOrQueue('userTargets', currentUser.id, { targetQty: userTarget }, `userTargets/${currentUser.id}`);
+      render();
+      say(synced ? 'Objectif personnel enregistré.' : 'Objectif personnel mis en file d’attente hors-ligne.');
     });
 
     $('globalTargetQty').addEventListener('change', async () => {
@@ -2492,14 +2724,9 @@
       }
       globalTarget = Math.max(0, Number($('globalTargetQty').value) || 0);
       saveLocalSnapshot();
-      try {
-        await setDoc(doc(db, 'config', 'global'), { globalTargetQty: globalTarget });
-        render();
-        say('Objectif global enregistré.');
-      } catch (err) {
-        render();
-        say('Objectif global enregistré localement (synchronisation en attente).');
-      }
+      const synced = await syncDocOrQueue('config', 'global', { globalTargetQty: globalTarget }, 'config/global');
+      render();
+      say(synced ? 'Objectif global enregistré.' : 'Objectif global mis en file d’attente hors-ligne.');
     });
 
     $('gpsBtn').addEventListener('click', () => {
@@ -2604,6 +2831,8 @@
       try {
         if (isAdmin() && sectorClean && navigator.onLine !== false) {
           await ensureSectorExists(sectorClean);
+        } else if (isAdmin() && sectorClean) {
+          await ensureSectorExists(sectorClean);
         }
 
         if ((lat === null || lon === null) && navigator.onLine !== false) {
@@ -2643,12 +2872,10 @@
         }
         saveLocalSnapshot();
 
-        try {
-          await upsertRecordInCloud(item);
-          say('Adresse enregistrée et synchronisée.');
-        } catch (_) {
-          say('Adresse enregistrée hors-ligne (synchronisation auto dès le retour réseau).');
-        }
+        const synced = await upsertRecordInCloud(item);
+        say(synced
+          ? 'Adresse enregistrée et synchronisée.'
+          : 'Adresse enregistrée hors-ligne (ajoutée à la file d’attente de synchro).');
 
         resetForm();
         render();
@@ -2678,8 +2905,7 @@
           $('unitLabel').value = x.unitLabel || '';
           $('sector').value = isAdmin() ? x.sector : String(currentUser.sector || '');
           $('date').value = x.date;
-          $('status').value = x.status;
-          syncRepassFieldsVisibility();
+          setStatusValue(x.status);
           $('repassDate').value = x.repassDate || '';
           $('repassSlot').value = x.repassSlot || '';
           $('qty').value = x.qty;
@@ -2700,12 +2926,8 @@
             x.repassSlot = '';
           }
           saveLocalSnapshot();
-          try {
-            await upsertRecordInCloud(x);
-            say('Statut synchronisé.');
-          } catch (_) {
-            say('Statut enregistré hors-ligne.');
-          }
+          const synced = await upsertRecordInCloud(x);
+          say(synced ? 'Statut synchronisé.' : 'Statut enregistré hors-ligne (en file d’attente).');
           render();
         } else if (b.dataset.action === 'delete') {
           if (!isAdmin()) {
@@ -2715,11 +2937,9 @@
             records = records.filter(v => v.id !== x.id);
             allCloudRecords = allCloudRecords.filter(v => v.id !== x.id);
             saveLocalSnapshot();
-            try {
-              await deleteRecordInCloud(x.id);
-            } catch (_) {}
+            const synced = await deleteRecordInCloud(x.id);
             render();
-            say('Adresse supprimée.');
+            say(synced ? 'Adresse supprimée.' : 'Suppression mise en file d’attente hors-ligne.');
           }
         }
       } catch (err) {
@@ -2770,7 +2990,6 @@
       if (!confirm(`Archiver ${allCloudRecords.length} fiche(s) dans l'historique N-1 ?`)) return;
 
       try {
-        const batch = writeBatch(db);
         const archivedList = allCloudRecords.map((x, idx) => {
           const histItem = {
             id: 'n1_' + (x.id || (Date.now() + '_' + idx)),
@@ -2782,7 +3001,6 @@
             paymentMethod: x.paymentMethod || 'cash',
             notes: x.notes || ''
           };
-          batch.set(doc(db, 'history_n1', histItem.id), histItem);
           return histItem;
         });
 
@@ -2795,14 +3013,51 @@
           totalQty,
           totalDon
         };
-        batch.set(doc(db, 'config', 'history_n1_meta'), meta);
 
-        await batch.commit();
         historyN1Records = archivedList;
         historyN1Meta = meta;
         saveLocalSnapshot();
+
+        if (navigator.onLine === false) {
+          enqueueOperation({
+            type: 'batchSet',
+            col: 'history_n1',
+            items: archivedList.map(item => ({ id: item.id, data: item })),
+            key: 'batch/history_n1'
+          });
+          enqueueOperation({
+            type: 'set',
+            col: 'config',
+            id: 'history_n1_meta',
+            data: meta,
+            key: 'config/history_n1_meta'
+          });
+          say(`${archivedList.length} fiche(s) archivées en N-1 (en file d’attente hors-ligne).`);
+        } else {
+          try {
+            const batch = writeBatch(db);
+            archivedList.forEach(item => batch.set(doc(db, 'history_n1', item.id), item));
+            batch.set(doc(db, 'config', 'history_n1_meta'), meta);
+            await batch.commit();
+            say(`${archivedList.length} fiche(s) archivées en N-1 (${meta.archivedAt}).`);
+          } catch (_) {
+            enqueueOperation({
+              type: 'batchSet',
+              col: 'history_n1',
+              items: archivedList.map(item => ({ id: item.id, data: item })),
+              key: 'batch/history_n1'
+            });
+            enqueueOperation({
+              type: 'set',
+              col: 'config',
+              id: 'history_n1_meta',
+              data: meta,
+              key: 'config/history_n1_meta'
+            });
+            say(`${archivedList.length} fiche(s) archivées en N-1 (en file d’attente hors-ligne).`);
+          }
+        }
         render();
-        say(`${archivedList.length} fiche(s) archivées en N-1 (${meta.archivedAt}).`);
       } catch (err) {
         say('Erreur archivage N-1 : ' + err.message);
       }
@@ -2833,33 +3088,53 @@
         if (!imported.every(x => x && typeof x.addr === 'string')) {
           throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
         }
-        if (!confirm(`Importer ${imported.length} fiche(s) dans Firestore pour ${currentUser.name} ?`)) {
+        if (!confirm(`Importer ${imported.length} fiche(s) pour ${currentUser.name} ?`)) {
           return say('Import annulé.');
         }
 
-        const batch = writeBatch(db);
-        const normalized = imported.map((x, idx) => {
-          const item = {
-            ...x,
-            id: x.id || `imp_${Date.now()}_${idx}`,
-            pompierId: x.pompierId || currentUser.id,
-            pompierNom: x.pompierNom || currentUser.name,
-            sector: String(x.sector || '').trim(),
-            paymentMethod: ['cash', 'check', 'card'].includes(x.paymentMethod) ? x.paymentMethod : 'cash'
-          };
-          batch.set(doc(db, 'records', item.id), item);
-          return item;
-        });
-        await batch.commit();
+        const normalized = imported.map((x, idx) => ({
+          ...x,
+          id: x.id || `imp_${Date.now()}_${idx}`,
+          pompierId: x.pompierId || currentUser.id,
+          pompierNom: x.pompierNom || currentUser.name,
+          sector: String(x.sector || '').trim(),
+          paymentMethod: ['cash', 'check', 'card'].includes(x.paymentMethod) ? x.paymentMethod : 'cash'
+        }));
 
         for (const item of normalized) {
+          records = records.filter(r => r.id !== item.id).concat(item);
+          allCloudRecords = allCloudRecords.filter(r => r.id !== item.id).concat(item);
           if (item.sector) await ensureSectorExists(item.sector);
         }
+        saveLocalSnapshot();
 
-        await syncAllCloudData();
+        if (navigator.onLine === false) {
+          normalized.forEach(item => enqueueOperation({
+            type: 'set',
+            col: 'records',
+            id: item.id,
+            data: item,
+            key: `records/${item.id}`
+          }));
+        } else {
+          try {
+            const batch = writeBatch(db);
+            normalized.forEach(item => batch.set(doc(db, 'records', item.id), item));
+            await batch.commit();
+          } catch (_) {
+            normalized.forEach(item => enqueueOperation({
+              type: 'set',
+              col: 'records',
+              id: item.id,
+              data: item,
+              key: `records/${item.id}`
+            }));
+          }
+        }
+
         resetForm();
         render();
-        say(normalized.length + ' adresse(s) importée(s) dans Firestore.');
+        say(normalized.length + ' adresse(s) importée(s).');
       } catch (err) {
         say('Erreur lors de l’import : ' + err.message);
       } finally {
@@ -2870,12 +3145,37 @@
     $('clearBtn').addEventListener('click', async () => {
       if (!currentUser) return;
       if (!isAdmin()) return say('La suppression des données est réservée au rôle Admin.');
-      if (confirm(`Supprimer toutes les adresses de ${currentUser.name} dans Firestore ?`) && confirm('Confirmer définitivement cette suppression ?')) {
+      if (confirm(`Supprimer toutes les adresses de ${currentUser.name} ?`) && confirm('Confirmer définitivement cette suppression ?')) {
         try {
-          const batch = writeBatch(db);
-          records.forEach(item => batch.delete(doc(db, 'records', item.id)));
-          await batch.commit();
-          await syncAllCloudData();
+          const idsToDelete = records.map(item => item.id);
+          records = [];
+          allCloudRecords = allCloudRecords.filter(item => item.pompierId !== currentUser.id);
+          saveLocalSnapshot();
+
+          if (idsToDelete.length > 0) {
+            if (navigator.onLine === false) {
+              idsToDelete.forEach(id => enqueueOperation({
+                type: 'delete',
+                col: 'records',
+                id,
+                key: `del/records/${id}`
+              }));
+            } else {
+              try {
+                const batch = writeBatch(db);
+                idsToDelete.forEach(id => batch.delete(doc(db, 'records', id)));
+                await batch.commit();
+              } catch (_) {
+                idsToDelete.forEach(id => enqueueOperation({
+                  type: 'delete',
+                  col: 'records',
+                  id,
+                  key: `del/records/${id}`
+                }));
+              }
+            }
+          }
+
           resetForm();
           render();
           say('Toutes les fiches de ce profil ont été supprimées.');
@@ -2886,6 +3186,7 @@
     });
 
     setupInactivityListeners();
+    loadPendingQueue();
     updateNetworkBadge();
 
     (async () => {
