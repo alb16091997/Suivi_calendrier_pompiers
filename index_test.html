@@ -1,3 +1,4 @@
+Voici le fichier HTML complet intégrant le correctif de soumission hors ligne, la persistance locale immédiate (saveLocalSnapshot() + pendingQueue), la réinitialisation fiable du formulaire et l'affichage mobile fluide.
 <!doctype html>
 <html lang="fr">
 <head>
@@ -444,6 +445,7 @@
     <header>
       <div style="font-size:1.85rem;line-height:1">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
+      <div class="sub">Synchronisation cloud Firebase · PWA hors-ligne, secteurs, repasses et historique N-1</div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION -->
@@ -452,6 +454,8 @@
         <h2>Connexion pompier</h2>
         <p class="muted">
           Comptes initiaux (créés automatiquement dans Firestore si absent) :<br>
+          • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong><br>
+          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong><br>
           • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
         </p>
 
@@ -2884,8 +2888,13 @@
     $('form').addEventListener('submit', async e => {
       e.preventDefault();
       if (!currentUser) return;
+
       const addr = $('address').value.trim();
-      if (!addr) return;
+      if (!addr) {
+        say('Veuillez saisir une adresse.');
+        return;
+      }
+
       const unitLabel = $('buildingUnitField').classList.contains('hidden')
         ? ''
         : $('unitLabel').value.trim();
@@ -2895,33 +2904,40 @@
         String(x.unitLabel || '').toLocaleLowerCase('fr') === unitLabel.toLocaleLowerCase('fr') &&
         x.id !== editing
       );
-      if (duplicate && !confirm('Cette adresse / lot existe déjà. Ajouter quand même une deuxième fiche ?')) return;
+      if (duplicate && !confirm('Cette adresse / lot existe déjà. Ajouter quand même une deuxième fiche ?')) {
+        return;
+      }
 
       const sectorClean = isAdmin()
         ? $('sector').value.trim()
         : String(currentUser.sector || '').trim();
 
-      const statusVal = $('status').value;
+      const statusVal = $('status').value || 'todo';
       const repassDateVal = statusVal === 'absent' ? $('repassDate').value : '';
       const repassSlotVal = statusVal === 'absent' ? $('repassSlot').value.trim() : '';
 
-      const old = records.find(x => x.id === editing);
+      const old = records.find(x => x.id === editing) || allCloudRecords.find(x => x.id === editing);
       let lat = lastGPS?.lat ?? old?.lat ?? null;
       let lon = lastGPS?.lon ?? old?.lon ?? null;
 
       $('submitBtn').disabled = true;
+
       try {
         if (isAdmin() && sectorClean) {
-          await ensureSectorExists(sectorClean);
+          try {
+            await ensureSectorExists(sectorClean);
+          } catch (_) {}
         }
 
         if ((lat === null || lon === null) && navigator.onLine !== false) {
-          const query = [addr, sectorClean].filter(Boolean).join(', ');
-          const geo = await geocodeAddress(query);
-          if (geo) {
-            lat = geo.lat;
-            lon = geo.lon;
-          }
+          try {
+            const query = [addr, sectorClean].filter(Boolean).join(', ');
+            const geo = await geocodeAddress(query);
+            if (geo) {
+              lat = geo.lat;
+              lon = geo.lon;
+            }
+          } catch (_) {}
         }
 
         const item = {
@@ -2931,7 +2947,7 @@
           addr,
           unitLabel,
           sector: sectorClean,
-          date: $('date').value,
+          date: $('date').value || today(),
           status: statusVal,
           repassDate: repassDateVal,
           repassSlot: repassSlotVal,
@@ -2950,17 +2966,18 @@
           records.push(item);
           allCloudRecords.push(item);
         }
-        saveLocalSnapshot();
 
-        const synced = await upsertRecordInCloud(item);
-        say(synced
-          ? 'Adresse enregistrée et synchronisée.'
-          : 'Adresse enregistrée hors-ligne (ajoutée à la file d’attente de synchro).');
+        saveLocalSnapshot();
+        const synced = await syncDocOrQueue('records', item.id, item, `records/${item.id}`);
 
         resetForm();
         render();
+
+        say(synced
+          ? 'Adresse enregistrée et synchronisée.'
+          : `Adresse enregistrée en local (${pendingQueue.length} opération(s) en file d’attente).`);
       } catch (err) {
-        say('Erreur enregistrement : ' + err.message);
+        say('Erreur enregistrement : ' + (err?.message || err));
       } finally {
         $('submitBtn').disabled = false;
       }
