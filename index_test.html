@@ -13,42 +13,61 @@
       color: #202124;
       background: #f4f5f7;
     }
-    * { box-sizing: border-box; }
-    body { margin: 0; padding: 18px; }
+    * { box-sizing: border-box; min-width: 0; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+    }
+    body { padding: 16px; }
     .app { max-width: 900px; margin: auto; width: 100%; min-width: 0; }
-    h1 { font-size: 1.5rem; margin: .2rem 0; }
-    h2 { margin-top: 0; }
-    h3 { font-size: 1rem; margin: 14px 0 8px; }
-    .sub, .muted { color: #626b75; font-size: .9rem; }
+    h1 { font-size: 1.45rem; margin: .2rem 0; line-height: 1.25; }
+    h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.3; }
+    h3 { font-size: 1rem; margin: 14px 0 8px; line-height: 1.3; }
+    p, .sub, .muted { overflow-wrap: anywhere; }
+    .sub, .muted { color: #626b75; font-size: .88rem; line-height: 1.4; }
     .panel {
       background: white;
       border: 1px solid #ddd;
       border-radius: 14px;
-      padding: 16px;
-      margin: 14px 0;
+      padding: 15px;
+      margin: 12px 0;
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
     }
     .grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
     }
-    .stat { background: #f2f3f5; border-radius: 10px; padding: 12px; }
+    .stat {
+      background: #f2f3f5;
+      border-radius: 10px;
+      padding: 11px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
     .stat.global { background: #fef2f2; border: 1px solid #fecaca; }
-    .stat b { display: block; font-size: 1.5rem; margin-top: 4px; }
+    .stat b { display: block; font-size: 1.35rem; margin-top: 4px; line-height: 1.2; }
     .breakdown {
       margin-top: 12px;
       padding-top: 10px;
       border-top: 1px solid #e5e7eb;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
     }
     .breakdown-chip {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 999px;
       padding: 5px 10px;
-      font-size: .84rem;
+      font-size: .82rem;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
     .sector-summary-list {
       display: grid;
@@ -60,24 +79,28 @@
       border: 1px solid #e5e7eb;
       background: #fafafa;
       border-radius: 10px;
-      padding: 12px;
+      padding: 11px;
+      min-width: 0;
     }
     .sector-card-head {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
       margin-bottom: 6px;
+      flex-wrap: wrap;
     }
     .sector-metrics {
-      font-size: .88rem;
+      font-size: .86rem;
       color: #374151;
       line-height: 1.45;
+      overflow-wrap: anywhere;
     }
     label { display: block; font-size: .85rem; font-weight: 600; margin: 9px 0 5px; }
     input, select, textarea {
       width: 100%;
-      padding: 11px;
+      max-width: 100%;
+      padding: 10px 11px;
       border: 1px solid #c8cdd2;
       border-radius: 8px;
       font: inherit;
@@ -87,10 +110,11 @@
     button {
       border: 1px solid #c8cdd2;
       border-radius: 8px;
-      padding: 10px 13px;
+      padding: 10px 12px;
       background: #fff;
       font-weight: 600;
       cursor: pointer;
+      max-width: 100%;
     }
     button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
     button.active-sort { background: #166534; color: white; border-color: #166534; }
@@ -103,14 +127,15 @@
       margin-top: 4px;
     }
     .status-btn {
-      padding: 10px 8px;
-      font-size: .85rem;
+      padding: 9px 7px;
+      font-size: .82rem;
       border-radius: 10px;
       border: 1px solid #cbd5e1;
       background: #f8fafc;
       color: #1e293b;
       text-align: center;
       line-height: 1.25;
+      overflow-wrap: anywhere;
     }
     .status-btn.active[data-status="todo"] {
       background: #fffbeb;
@@ -170,14 +195,14 @@
       padding-top: 12px;
       border-top: 1px solid #e5e7eb;
       text-align: center;
-      font-size: .92rem;
+      font-size: .9rem;
     }
     .row { display: flex; gap: 9px; flex-wrap: wrap; align-items: stretch; }
-    .row > * { flex: 1; }
+    .row > * { flex: 1 1 180px; min-width: 0; }
     .pin-wrap { display: flex; gap: 8px; align-items: center; }
     .pin-wrap input { flex: 1; }
     .pin-toggle { flex: 0 0 auto; white-space: nowrap; }
-    .entry { border-top: 1px solid #e4e6e8; padding: 13px 0; }
+    .entry { border-top: 1px solid #e4e6e8; padding: 12px 0; }
     .entry:first-child { border: 0; }
     .pill {
       font-size: .78rem;
@@ -187,66 +212,42 @@
       white-space: nowrap;
       flex: 0 0 auto;
     }
-    .role-badge {
+    .role-badge, .sector-badge, .net-badge, .queue-badge {
       display: inline-block;
-      font-size: .78rem;
-      font-weight: 700;
+      font-size: .75rem;
+      font-weight: 600;
       padding: 2px 8px;
       border-radius: 999px;
-      margin-left: 6px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
+    .role-badge { font-weight: 700; }
     .role-admin { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .role-user { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
     .role-bureau { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
-    .sector-badge {
-      display: inline-block;
-      font-size: .78rem;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      margin-left: 6px;
-      background: #f3f4f6;
-      color: #374151;
-      border: 1px solid #d1d5db;
-    }
-    .net-badge {
-      display: inline-block;
-      font-size: .78rem;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      margin-left: 6px;
-    }
+    .sector-badge { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
     .net-online { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .net-offline { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-    .queue-badge {
-      display: inline-block;
-      font-size: .78rem;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      margin-left: 6px;
-      background: #ffedd5;
-      color: #9a3412;
-      border: 1px solid #fdba74;
-    }
+    .queue-badge { font-weight: 700; background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
     .n1-box {
       background: #fffbeb;
       border: 1px solid #fde68a;
       border-radius: 8px;
       padding: 8px 10px;
       margin-top: 8px;
-      font-size: .85rem;
+      font-size: .84rem;
       color: #78350f;
+      overflow-wrap: anywhere;
     }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
-    .actions button { font-size: .82rem; padding: 7px 9px; }
+    .actions button { font-size: .8rem; padding: 7px 9px; }
     #message, #authMessage, #signupMessage {
       min-height: 1.5em;
       margin-top: 12px;
       padding: 10px 12px;
       border-radius: 8px;
       font-weight: 600;
+      overflow-wrap: anywhere;
     }
     #authMessage:empty, #signupMessage:empty { display: none; }
     .msg-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
@@ -257,34 +258,56 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
       background: #fef2f2;
       color: #991b1b;
       border: 1px solid #fca5a5;
       border-radius: 12px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       margin-top: 10px;
       font-weight: 600;
     }
 
     .topbar {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
+      flex-direction: column;
+      align-items: stretch;
       gap: 10px;
-      flex-wrap: wrap;
       background: white;
       border: 1px solid #ddd;
       border-radius: 12px;
-      padding: 10px 14px;
+      padding: 12px 13px;
       margin-top: 10px;
     }
-    .user-badge { font-size: .9rem; }
-    .user-badge strong { color: #b91c1c; }
+    .user-badge {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: .88rem;
+      line-height: 1.35;
+    }
+    .user-badge strong { color: #b91c1c; overflow-wrap: anywhere; }
+    .topbar-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
 
-    .tabs { display: flex; gap: 8px; margin: 14px 0; }
-    .tabs button { flex: 1; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin: 12px 0;
+    }
+    .tabs button {
+      padding: 10px 6px;
+      font-size: .84rem;
+      line-height: 1.2;
+      text-align: center;
+    }
     .tabs button.active { background: #b91c1c; color: white; border-color: #b91c1c; }
 
     #mapView { display: block; width: 100%; max-width: 100%; overflow: hidden; }
@@ -293,7 +316,7 @@
       position: relative;
       display: block;
       width: 100%;
-      height: 450px;
+      height: 340px;
       max-width: 100%;
       overflow: hidden;
       border-radius: 12px;
@@ -304,55 +327,122 @@
     .map-legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
-      margin-top: 12px;
-      font-size: .85rem;
+      gap: 10px;
+      margin-top: 10px;
+      font-size: .84rem;
     }
 
     .list-heading {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
     }
-    .list-heading h2 { margin: 0.2em 0; }
-    .list-heading-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    #listToggle, #sortByProximityBtn { white-space: nowrap; }
+    .list-heading h2 { margin: 0; }
+    .list-heading-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+    .list-heading-actions button {
+      padding: 9px 8px;
+      font-size: .82rem;
+      line-height: 1.2;
+      text-align: center;
+    }
 
     .profile-item {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
       border-top: 1px solid #e5e7eb;
-      padding: 10px 0;
+      padding: 11px 0;
     }
     .profile-item:first-child { border-top: 0; }
+    .profile-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      line-height: 1.35;
+    }
+    .profile-controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+    }
+    .profile-controls select,
+    .profile-controls button {
+      width: 100%;
+      font-size: .8rem;
+      padding: 8px 8px;
+      line-height: 1.2;
+    }
     .admin-subbox {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 10px;
-      padding: 12px;
+      padding: 11px;
       margin-bottom: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .topbar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+      }
+      .topbar-actions {
+        display: flex;
+        width: auto;
+      }
+      .list-heading {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .list-heading-actions {
+        display: flex;
+        width: auto;
+      }
+      .profile-item {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .profile-controls {
+        display: flex;
+        flex-wrap: wrap;
+        width: auto;
+      }
+      .profile-controls select { width: auto; }
+      .profile-controls button { width: auto; }
     }
 
     @media (max-width: 640px) {
       .sector-summary-list { grid-template-columns: 1fr; }
       .status-btn-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
+
     @media (max-width: 560px) {
       body { padding: 10px; }
-      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .panel { padding: 13px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .stat { padding: 10px; }
+      .stat b { font-size: 1.2rem; }
+      .panel { padding: 12px; border-radius: 12px; margin: 10px 0; }
+      .row > * { flex: 1 1 100%; }
+      #map { height: 290px; }
     }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
-      <div style="font-size:2rem">🚒</div>
+      <div style="font-size:1.85rem;line-height:1">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
       <div class="sub">Synchronisation cloud Firebase · PWA hors-ligne, secteurs, repasses et historique N-1</div>
     </header>
@@ -436,13 +526,13 @@
 
       <div class="topbar">
         <div class="user-badge">
-          Connecté : <strong id="currentUserLabel">—</strong>
+          <span>Connecté : <strong id="currentUserLabel">—</strong></span>
           <span id="currentRoleBadge" class="role-badge"></span>
           <span id="currentSectorBadge" class="sector-badge hidden"></span>
           <span id="networkStatusBadge" class="net-badge net-online">● En ligne</span>
           <span id="pendingQueueBadge" class="queue-badge hidden">⏳ 0 en attente</span>
         </div>
-        <div class="row" style="flex:0 0 auto">
+        <div class="topbar-actions">
           <button id="refreshBtn" type="button">🔄 Actualiser</button>
           <button id="logoutBtn" type="button">Déconnexion</button>
         </div>
@@ -532,8 +622,8 @@
               <label for="newSectorName">Nouveau secteur</label>
               <input id="newSectorName" placeholder="Ex. Nord-Bourg, Saint-Jean, Zone Est…">
             </div>
-            <div style="flex:0 0 auto">
-              <button class="primary" type="submit">Ajouter le secteur</button>
+            <div>
+              <button class="primary" type="submit" style="width:100%">Ajouter le secteur</button>
             </div>
           </form>
 
@@ -543,8 +633,8 @@
               <div>
                 <input id="preloadQuery" placeholder="Ex. Rue des Écoles Plouëc-du-Trieux">
               </div>
-              <div style="flex:0 0 auto">
-                <button type="button" id="preloadBanBtn">📥 Précharger</button>
+              <div>
+                <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger</button>
               </div>
             </div>
             <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
@@ -722,8 +812,8 @@
                 <label for="adminNewSectorName" style="margin-top:0">Créer un secteur de tournée</label>
                 <input id="adminNewSectorName" placeholder="Ex. Bourg Centre, Route de Guingamp…">
               </div>
-              <div style="flex:0 0 auto">
-                <button type="submit">+ Créer ce secteur</button>
+              <div>
+                <button type="submit" style="width:100%">+ Créer ce secteur</button>
               </div>
             </form>
           </div>
@@ -797,7 +887,7 @@
             <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
             <input id="restore" type="file" accept=".json,application/json">
             <p class="muted">La suppression des données et l'importation JSON sont réservés au rôle <strong>Admin</strong>.</p>
-            <button id="clearBtn" type="button">Effacer les données de ce pompier</button>
+            <button id="clearBtn" type="button" style="width:100%">Effacer les données de ce pompier</button>
           </div>
 
           <p class="muted" id="restrictedInfo">Votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Les statistiques globales et la consultation de toutes les adresses sont réservées au Bureau amicale et à l'Admin. La gestion des profils, l'import JSON et la suppression globale restent réservés à l'Admin.</p>
@@ -1658,14 +1748,14 @@
 
         return `
           <div class="profile-item">
-            <div>
+            <div class="profile-meta">
               <strong>${esc(u.name)}</strong> <span class="muted">(matricule : ${esc(u.matricule || u.id)})</span>
               <span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-user'}">${esc(roleLabels[u.role])}</span>
               ${u.bureauAmicale ? '<span class="role-badge role-bureau">Bureau amicale</span>' : ''}
               ${u.sector ? `<span class="sector-badge">📍 ${esc(u.sector)}</span>` : ''}
             </div>
-            <div class="actions" style="margin-top:0; align-items:center">
-              <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}" style="width:auto; padding:6px 9px; font-size:.82rem">
+            <div class="profile-controls">
+              <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}">
                 ${sectorOptions}
               </select>
               <button type="button" data-role-action="reset-pin" data-id="${esc(u.id)}">Réinitialiser PIN</button>
@@ -2119,8 +2209,8 @@
         const n1Match = findHistoryN1Match(x.addr);
         return `
         <article class="entry">
-          <div class="row" style="align-items:center">
-            <strong>${esc(x.addr)}${x.unitLabel ? ` <span class="sector-badge">🏢 ${esc(x.unitLabel)}</span>` : ''}</strong>
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <strong style="flex:1 1 200px">${esc(x.addr)}${x.unitLabel ? ` <span class="sector-badge">🏢 ${esc(x.unitLabel)}</span>` : ''}</strong>
             <span class="pill">${esc(labels[x.status])}</span>
           </div>
           <p class="muted">
@@ -2824,9 +2914,7 @@
 
       $('submitBtn').disabled = true;
       try {
-        if (isAdmin() && sectorClean && navigator.onLine !== false) {
-          await ensureSectorExists(sectorClean);
-        } else if (isAdmin() && sectorClean) {
+        if (isAdmin() && sectorClean) {
           await ensureSectorExists(sectorClean);
         }
 
