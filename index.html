@@ -2,381 +2,265 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#b91c1c">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Calendriers">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icon-192.png">
+  <title>Suivi des calendriers des pompiers</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <title>Suivi de tournée des calendriers</title>
   <style>
-    :root {
-      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-      color: #292524;
-      background: #faf8f5;
-    }
-    * { box-sizing: border-box; min-width: 0; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      max-width: 100vw;
-      overflow-x: hidden;
-      background: #faf8f5;
-    }
+    * { box-sizing: border-box; }
+    html { overflow-x: clip; }
     body {
-      padding-top: max(12px, env(safe-area-inset-top));
-      padding-right: max(12px, env(safe-area-inset-right));
-      padding-bottom: max(12px, env(safe-area-inset-bottom));
-      padding-left: max(12px, env(safe-area-inset-left));
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      background: #faf8f5;
+      color: #292524;
+      overflow-x: clip;
     }
-    .app { max-width: 900px; margin: auto; width: 100%; min-width: 0; }
-
+    .app {
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 14px 28px;
+      overflow-x: clip;
+    }
     header {
-      background: linear-gradient(135deg, #b91c1c 0%, #dc2626 65%, #ea580c 100%);
-      color: #ffffff;
-      padding: 16px 18px;
+      background: linear-gradient(135deg, #991b1b, #b91c1c 55%, #dc2626);
+      color: #fff;
+      padding: 18px 20px;
       border-radius: 18px;
-      box-shadow: 0 6px 18px rgba(185, 28, 28, 0.18);
-      margin-bottom: 10px;
+      box-shadow: 0 6px 20px rgba(153, 27, 27, 0.16);
     }
-    header h1 {
-      font-size: 1.4rem;
-      margin: 4px 0;
-      line-height: 1.25;
-      color: #ffffff;
-    }
-    header .sub {
-      color: #fee2e2;
-      font-size: .86rem;
-      line-height: 1.4;
-    }
-
+    header h1 { margin: 4px 0 4px; font-size: 1.45rem; letter-spacing: -0.01em; }
+    .sub { opacity: .92; font-size: .92rem; line-height: 1.35; }
     .ios-install-banner {
-      background: #fffbeb;
-      border: 1px solid #fcd34d;
-      color: #78350f;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
       border-radius: 14px;
       padding: 10px 13px;
-      margin-bottom: 10px;
-      font-size: .84rem;
-      line-height: 1.4;
+      margin-top: 10px;
+      font-size: .88rem;
+      line-height: 1.35;
     }
-
-    h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.3; color: #1c1917; }
-    h3 { font-size: 1rem; margin: 14px 0 8px; line-height: 1.3; color: #292524; }
-    p, .sub, .muted { overflow-wrap: anywhere; }
-    .sub, .muted { color: #6b635b; font-size: .86rem; line-height: 1.4; }
-
     .panel {
-      background: #ffffff;
+      background: #fff;
       border: 1px solid #ede8e2;
       border-radius: 16px;
       padding: 15px;
       margin: 10px 0;
-      box-shadow: 0 2px 10px rgba(41, 37, 36, 0.04);
-      width: 100%;
-      max-width: 100%;
-      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(41, 37, 36, 0.03);
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 9px;
-    }
-    .stat {
-      background: #faf7f2;
-      border: 1px solid #f1ebe3;
+    h2 { margin: 0 0 8px; font-size: 1.15rem; }
+    h3 { margin: 14px 0 8px; font-size: 1rem; }
+    label { display: block; font-weight: 600; margin-top: 11px; margin-bottom: 4px; font-size: .92rem; }
+    input, select, textarea, button {
+      font: inherit;
+      font-size: 16px;
       border-radius: 12px;
-      padding: 10px 11px;
+      border: 1px solid #d6cfc7;
+      padding: 10px 12px;
+      width: 100%;
+      background: #fff;
+      color: #292524;
+      min-height: 44px;
+    }
+    input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      min-height: 20px;
+      padding: 0;
+      accent-color: #b91c1c;
+    }
+    input[type="file"] { padding: 8px; font-size: .9rem; }
+    button {
+      cursor: pointer;
+      background: #f5f2ed;
+      font-weight: 600;
+      transition: background .15s ease, transform .08s ease;
+    }
+    button:hover { background: #ebe5dc; }
+    button:active { transform: scale(0.99); }
+    button.primary {
+      background: linear-gradient(135deg, #b91c1c, #dc2626);
+      color: #fff;
+      border-color: #b91c1c;
+    }
+    button.primary:hover { background: linear-gradient(135deg, #991b1b, #b91c1c); }
+    button.active-sort {
+      background: #fef2f2;
+      color: #991b1b;
+      border-color: #f87171;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 180px; min-width: 0; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 10px 0; }
+    .stat {
+      background: #faf8f5;
+      border: 1px solid #ede8e2;
+      border-radius: 13px;
+      padding: 11px 12px;
       min-width: 0;
       overflow-wrap: anywhere;
     }
-    .stat.global {
-      background: #fff7ed;
-      border: 1px solid #fed7aa;
-    }
-    .stat b { display: block; font-size: 1.3rem; margin-top: 4px; line-height: 1.2; color: #1c1917; }
-
-    .breakdown {
-      margin-top: 12px;
-      padding-top: 10px;
+    .stat.global { background: #fff7ed; border-color: #fed7aa; }
+    .stat b { display: block; font-size: 1.35rem; margin-top: 4px; color: #991b1b; }
+    .stat.global b { color: #b45309; }
+    .entry {
       border-top: 1px solid #ede8e2;
+      padding: 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .entry:first-child { border-top: 0; }
+    .entry-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .entry-title { font-size: .98rem; line-height: 1.3; overflow-wrap: anywhere; }
+    .entry-meta { margin: 0; font-size: .82rem; line-height: 1.35; }
+    .entry-summary { margin: 0; font-size: .9rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: .78rem;
+      font-weight: 700;
+      background: #f5f2ed;
+      color: #292524;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 2px; }
+    .actions button {
+      min-height: 38px;
+      padding: 6px 8px;
+      font-size: .82rem;
+      border-radius: 10px;
+    }
+    .actions button.quick-cal-btn {
+      background: #dcfce7;
+      border-color: #86efac;
+      color: #166534;
+    }
+    .actions button.quick-repass-btn {
+      background: #fef3c7;
+      border-color: #fcd34d;
+      color: #92400e;
+    }
+    .status-btn-group {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .status-btn {
+      min-height: 42px;
+      padding: 7px 6px;
+      font-size: .82rem;
+      line-height: 1.2;
+      border-radius: 11px;
+      background: #faf8f5;
+      border: 1px solid #d6cfc7;
+      color: #292524;
+    }
+    .status-btn.active[data-status="todo"] { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+    .status-btn.active[data-status="done"] { background: #dcfce7; border-color: #16a34a; color: #166534; }
+    .status-btn.active[data-status="absent"] { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+    .status-btn.active[data-status="refused"] { background: #e5e7eb; border-color: #6b7280; color: #1f2937; }
+    .pay-btn-group {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .pay-btn {
+      min-height: 40px;
+      padding: 6px 6px;
+      font-size: .82rem;
+      line-height: 1.2;
+      border-radius: 11px;
+      background: #faf8f5;
+      border: 1px solid #d6cfc7;
+      color: #292524;
+    }
+    .pay-btn.active {
+      background: #fee2e2;
+      border-color: #b91c1c;
+      color: #991b1b;
+    }
+    .quick-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
+      margin-top: 8px;
     }
+    .quick-btn {
+      flex: 1 1 auto;
+      min-height: 36px;
+      padding: 5px 9px;
+      font-size: .8rem;
+      border-radius: 10px;
+      background: #f5f2ed;
+      border: 1px solid #d6cfc7;
+      color: #292524;
+      width: auto;
+    }
+    .quick-btn.don-btn {
+      background: #fff7ed;
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+    .muted { color: #57534e; font-size: .88rem; overflow-wrap: anywhere; }
+    .breakdown { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .breakdown-chip {
-      background: #faf7f2;
-      border: 1px solid #e7e0d6;
+      background: #fff;
+      border: 1px solid #fed7aa;
       border-radius: 999px;
-      padding: 6px 11px;
-      font-size: .82rem;
-      max-width: 100%;
+      padding: 4px 10px;
+      font-size: .8rem;
+      color: #7c2d12;
       overflow-wrap: anywhere;
     }
     .sector-summary-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-      margin-top: 10px;
+      gap: 8px;
+      margin-top: 8px;
     }
     .sector-card {
-      border: 1px solid #ede8e2;
-      background: #fdfcfb;
-      border-radius: 14px;
+      background: #fff;
+      border: 1px solid #fed7aa;
+      border-radius: 12px;
       padding: 10px 12px;
       min-width: 0;
     }
     .sector-card-head {
       display: flex;
-      align-items: flex-start;
       justify-content: space-between;
+      align-items: center;
       gap: 8px;
-      margin-bottom: 6px;
-      flex-wrap: wrap;
+      margin-bottom: 4px;
     }
-    .sector-metrics {
-      font-size: .85rem;
-      color: #44403c;
-      line-height: 1.4;
-      overflow-wrap: anywhere;
-    }
-
-    label { display: block; font-size: .86rem; font-weight: 600; margin: 10px 0 5px; color: #292524; }
-    input, select, textarea {
-      width: 100%;
-      max-width: 100%;
-      min-height: 44px;
-      padding: 10px 12px;
-      border: 1px solid #d6cfc7;
-      border-radius: 12px;
-      font: inherit;
-      font-size: 16px;
-      background: #ffffff;
-      color: #292524;
-    }
-    input:focus, select:focus, textarea:focus {
-      outline: none;
-      border-color: #dc2626;
-      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
-    }
-    input[readonly] { background: #f5f2ed; color: #57534e; cursor: not-allowed; }
-
-    button,
-    .status-btn,
-    .pay-btn,
-    .quick-btn,
-    .pin-toggle,
-    .list-heading-actions button,
-    .topbar-actions button {
-      min-height: 44px;
-      touch-action: manipulation;
-    }
-    button {
-      border: 1px solid #d6cfc7;
-      border-radius: 12px;
-      padding: 10px 13px;
-      background: #ffffff;
-      color: #292524;
-      font-weight: 600;
-      cursor: pointer;
-      max-width: 100%;
-    }
-    button.primary {
-      background: linear-gradient(135deg, #b91c1c, #dc2626);
-      color: white;
-      border-color: #b91c1c;
-      box-shadow: 0 2px 6px rgba(185, 28, 28, 0.2);
-    }
-    button.active-sort {
-      background: linear-gradient(135deg, #15803d, #16a34a);
-      color: white;
-      border-color: #15803d;
-    }
-    button:disabled { opacity: .55; cursor: wait; }
-
-    .status-btn-group {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .status-btn {
-      min-height: 46px;
-      padding: 9px 8px;
-      font-size: .84rem;
-      border-radius: 12px;
-      border: 1px solid #e2dbd2;
-      background: #faf7f2;
-      color: #292524;
-      text-align: center;
-      line-height: 1.25;
-      overflow-wrap: anywhere;
-    }
-    .status-btn.active[data-status="todo"] {
-      background: #fffbeb;
-      border-color: #f59e0b;
-      color: #92400e;
-      box-shadow: inset 0 0 0 1px #f59e0b;
-    }
-    .status-btn.active[data-status="done"] {
-      background: #f0fdf4;
-      border-color: #16a34a;
-      color: #166534;
-      box-shadow: inset 0 0 0 1px #16a34a;
-    }
-    .status-btn.active[data-status="absent"] {
-      background: #fef2f2;
-      border-color: #dc2626;
-      color: #991b1b;
-      box-shadow: inset 0 0 0 1px #dc2626;
-    }
-    .status-btn.active[data-status="refused"] {
-      background: #f5f5f4;
-      border-color: #57534e;
-      color: #1c1917;
-      box-shadow: inset 0 0 0 1px #57534e;
-    }
-
-    .pay-btn-group {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .pay-btn {
-      min-height: 46px;
-      padding: 9px 8px;
-      font-size: .86rem;
-      border-radius: 12px;
-      border: 1px solid #e2dbd2;
-      background: #faf7f2;
-      color: #292524;
-      text-align: center;
-      line-height: 1.25;
-      overflow-wrap: anywhere;
-    }
-    .pay-btn.active {
-      background: #fff7ed;
-      border-color: #ea580c;
-      color: #9a3412;
-      box-shadow: inset 0 0 0 1px #ea580c;
-    }
-
-    .quick-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      margin-top: 9px;
-    }
-    .quick-btn {
-      padding: 8px 12px;
-      font-size: .84rem;
-      border-radius: 999px;
-      background: #faf7f2;
-      border: 1px solid #e2dbd2;
-      color: #292524;
-    }
-    .quick-btn.don-btn {
-      background: #fff1f2;
-      border-color: #fecdd3;
-      color: #9f1239;
-    }
+    .sector-card-head strong { overflow-wrap: anywhere; }
+    .sector-metrics { font-size: .84rem; color: #44403c; line-height: 1.35; overflow-wrap: anywhere; }
+    .pin-wrap { display: flex; gap: 8px; align-items: stretch; }
+    .pin-wrap input { flex: 1 1 auto; min-width: 0; }
+    .pin-toggle { flex: 0 0 auto; width: auto; padding: 10px 12px; font-size: .86rem; }
+    .auth-footer-link { margin-top: 12px; font-size: .9rem; text-align: center; }
     .link-btn {
       background: none;
       border: 0;
-      padding: 6px 4px;
+      padding: 0;
+      min-height: 0;
+      width: auto;
+      display: inline;
       color: #b91c1c;
-      font-weight: 600;
+      font-weight: 700;
       text-decoration: underline;
-      cursor: pointer;
-    }
-    .auth-footer-link {
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px solid #ede8e2;
-      text-align: center;
-      font-size: .9rem;
-    }
-    .row { display: flex; gap: 9px; flex-wrap: wrap; align-items: stretch; }
-    .row > * { flex: 1 1 180px; min-width: 0; }
-    .pin-wrap { display: flex; gap: 8px; align-items: center; }
-    .pin-wrap input { flex: 1; }
-    .pin-toggle { flex: 0 0 auto; white-space: nowrap; }
-
-    /* Cartes d'adresses compactes et chaleureuses */
-    .entry {
-      border: 1px solid #ede8e2;
-      background: #fdfcfb;
-      border-radius: 14px;
-      padding: 11px 12px;
-      margin-top: 8px;
-      box-shadow: 0 1px 4px rgba(41, 37, 36, 0.03);
-    }
-    .entry:first-child { margin-top: 0; }
-    .entry-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .entry-title {
-      font-size: .95rem;
-      line-height: 1.3;
-      flex: 1 1 auto;
-      color: #1c1917;
-    }
-    .entry-meta {
-      margin: 4px 0 0;
-      font-size: .8rem;
-      line-height: 1.35;
-    }
-    .entry-summary {
-      margin: 5px 0 0;
-      font-size: .86rem;
-      font-weight: 600;
-      color: #292524;
-    }
-    .entry .n1-box {
-      margin-top: 6px;
-      padding: 6px 8px;
-      font-size: .78rem;
-    }
-    .entry .actions {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-      gap: 6px;
-      margin-top: 8px;
-    }
-    .entry .actions button {
-      min-height: 40px;
-      padding: 6px 8px;
-      font-size: .8rem;
-      border-radius: 10px;
-      background: #faf7f2;
-    }
-    .entry .actions button.quick-cal-btn {
-      background: #fff7ed;
-      border-color: #fdba74;
-      color: #9a3412;
-    }
-    .entry .actions button.quick-repass-btn {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #991b1b;
-    }
-
-    .pill {
-      font-size: .78rem;
-      border: 1px solid #e7e0d6;
-      background: #ffffff;
-      border-radius: 20px;
-      padding: 4px 9px;
-      white-space: nowrap;
-      flex: 0 0 auto;
     }
     .role-badge, .sector-badge, .net-badge, .queue-badge {
       display: inline-block;
@@ -461,7 +345,6 @@
       width: 100%;
     }
 
-    /* Onglets tactiles confortables */
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -629,6 +512,7 @@
     <header>
       <div style="font-size:1.85rem;line-height:1">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
+      <div class="sub">Amicale & tournées · Mode hors-ligne, secteurs, repasses et historique N-1</div>
     </header>
 
     <div id="iosInstallBanner" class="ios-install-banner hidden" role="note">
@@ -640,7 +524,8 @@
       <section class="panel">
         <h2>Bienvenue · Connexion pompier</h2>
         <p class="muted">
-         • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
+          Authentification sécurisée via <strong>Firebase Authentication</strong> (matricule/identifiant + code PIN).<br>
+          • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
         </p>
 
         <form id="loginForm" novalidate>
@@ -961,7 +846,7 @@
 
         <section class="panel" id="changePinPanel">
           <h2>Modifier mon code PIN</h2>
-          <p class="muted">Changez votre code PIN personnel (4 caractères minimum).</p>
+          <p class="muted">Changez votre code PIN personnel (4 caractères minimum). Votre mot de passe Firebase Auth sera mis à jour automatiquement.</p>
           <form id="changePinForm" novalidate>
             <div class="row">
               <div>
@@ -985,7 +870,7 @@
 
         <section class="panel admin-only" id="adminProfilesPanel">
           <h2>Administration des profils et droits</h2>
-          <p class="muted">Réservé au rôle <strong>Admin</strong> : créez des secteurs de tournées, créez des profils et attribuez leur rôle et leur secteur par défaut.</p>
+          <p class="muted">Réservé au rôle <strong>Admin</strong> : créez des secteurs de tournées, attribuez les rôles et secteurs de chaque pompier.</p>
 
           <div class="admin-subbox">
             <form id="adminSectorForm" class="row" style="align-items:flex-end">
@@ -1123,6 +1008,14 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
     import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      updatePassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+    import {
       initializeFirestore,
       persistentLocalCache,
       persistentMultipleTabManager,
@@ -1154,24 +1047,18 @@
       console.warn("Analytics non activé :", e);
     }
 
+    const auth = getAuth(app);
     const db = initializeFirestore(app, {
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager()
       })
     });
 
-    const SESSION_KEY = 'calendriers_pompiers_session_firebase_v1';
     const LAST_ACTIVITY_KEY = 'calendriers_pompiers_last_activity_v1';
     const OFFLINE_CACHE_KEY = 'calendriers_pompiers_offline_cache_v1';
     const PENDING_QUEUE_KEY = 'calendriers_pompiers_pending_queue_v1';
     const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
     const WARNING_BEFORE_MS = 60 * 1000;
-
-    const DEFAULT_USERS = [
-      { id: 'admin', matricule: 'admin', name: 'Chef de tournée (Admin)', pin: '9999', role: 'admin', sector: '' },
-      { id: 'pompier1', matricule: 'pompier1', name: 'Pompier 1', pin: '1234', role: 'user', sector: 'Centre-bourg' },
-      { id: 'pompier2', matricule: 'pompier2', name: 'Pompier 2', pin: '5678', role: 'user', sector: 'Nord' }
-    ];
 
     const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
 
@@ -1217,6 +1104,7 @@
     let proximityOrigin = null;
     let inactivityTimer = null;
     let warningCountdownInterval = null;
+    let initializingSession = false;
 
     let map = null;
     let mapMarkers = null;
@@ -1226,6 +1114,18 @@
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+
+    function normalizeMatriculeSlug(raw) {
+      return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    }
+
+    function matriculeToAuthEmail(raw) {
+      return `${normalizeMatriculeSlug(raw)}@pompiers.local`;
+    }
+
+    function pinToAuthPassword(pin) {
+      return `pin_${String(pin || '').trim()}`;
+    }
 
     function syncIosInstallHint() {
       const banner = $('iosInstallBanner');
@@ -1283,7 +1183,7 @@
     }
 
     async function flushPendingQueue() {
-      if (flushingQueue || !pendingQueue.length || navigator.onLine === false) return;
+      if (flushingQueue || !pendingQueue.length || navigator.onLine === false || !auth.currentUser) return;
       flushingQueue = true;
       updateQueueBadge();
       const remaining = [];
@@ -1440,7 +1340,7 @@
 
     window.addEventListener('online', () => {
       updateNetworkBadge();
-      if (currentUser) {
+      if (currentUser && auth.currentUser) {
         flushPendingQueue()
           .then(() => syncAllCloudData())
           .then(render)
@@ -1512,7 +1412,7 @@
       } catch (_) {}
       const remainingMs = INACTIVITY_LIMIT_MS - (Date.now() - lastTs);
       if (remainingMs <= 0) {
-        showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+        logoutUser("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
         return;
       }
       $('idleWarningText').textContent =
@@ -1552,7 +1452,7 @@
       const remaining = INACTIVITY_LIMIT_MS - elapsed;
 
       if (remaining <= 0) {
-        showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+        logoutUser("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
         return false;
       }
 
@@ -1565,7 +1465,7 @@
         showWarningBanner();
         inactivityTimer = setTimeout(() => {
           if (currentUser) {
-            showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+            logoutUser("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
           }
         }, remaining);
       } else {
@@ -1576,7 +1476,7 @@
           showWarningBanner();
           inactivityTimer = setTimeout(() => {
             if (currentUser) {
-              showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+              logoutUser("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
             }
           }, WARNING_BEFORE_MS);
         }, delayUntilWarning);
@@ -1736,17 +1636,8 @@
       return encodeURIComponent(String(name || '').trim().toLocaleLowerCase('fr'));
     }
 
-    async function seedDefaultsIfNeeded() {
+    async function seedSectorsIfNeeded() {
       try {
-        const usersSnap = await getDocs(collection(db, 'users'));
-        if (usersSnap.empty) {
-          const batch = writeBatch(db);
-          DEFAULT_USERS.forEach(u => {
-            batch.set(doc(db, 'users', u.id), u);
-          });
-          await batch.commit();
-        }
-
         const sectorsSnap = await getDocs(collection(db, 'sectors'));
         if (sectorsSnap.empty) {
           const batch = writeBatch(db);
@@ -1755,15 +1646,38 @@
           });
           await batch.commit();
         }
-      } catch (err) {
-        if (navigator.onLine === false) {
-          loadLocalSnapshot();
-          if (!users.length) users = [...DEFAULT_USERS];
-          if (!sectors.length) sectors = [...DEFAULT_SECTORS];
-          return;
-        }
-        throw err;
+      } catch (_) {
+        if (!sectors.length) sectors = [...DEFAULT_SECTORS];
       }
+    }
+
+    async function ensureUserProfileDoc(fbUser, fallbackData = {}) {
+      const userRef = doc(db, 'users', fbUser.uid);
+      const snap = await getDoc(userRef);
+      if (snap.exists()) {
+        const u = snap.data() || {};
+        return {
+          id: fbUser.uid,
+          matricule: String(u.matricule || fallbackData.matricule || fbUser.email?.split('@')[0] || fbUser.uid).trim(),
+          name: u.name || fallbackData.name || fbUser.email?.split('@')[0] || 'Pompier',
+          role: u.role === 'admin' ? 'admin' : 'user',
+          bureauAmicale: u.bureauAmicale === true,
+          sector: String(u.sector || '').trim()
+        };
+      }
+
+      const derivedMatricule = String(fallbackData.matricule || fbUser.email?.split('@')[0] || fbUser.uid).trim();
+      const profile = {
+        id: fbUser.uid,
+        uid: fbUser.uid,
+        matricule: derivedMatricule,
+        name: String(fallbackData.name || derivedMatricule).trim(),
+        role: fallbackData.role === 'admin' ? 'admin' : 'user',
+        bureauAmicale: fallbackData.bureauAmicale === true,
+        sector: String(fallbackData.sector || '').trim()
+      };
+      await setDoc(userRef, profile);
+      return profile;
     }
 
     async function loadUsersFromCloud() {
@@ -1772,32 +1686,31 @@
         const list = [];
         snap.forEach(d => {
           const u = d.data() || {};
-          const idVal = u.id || d.id;
+          const idVal = d.id || u.id;
           list.push({
             id: idVal,
             matricule: String(u.matricule || idVal).trim(),
             name: u.name || idVal,
-            pin: String(u.pin || ''),
             role: u.role === 'admin' ? 'admin' : 'user',
             bureauAmicale: u.bureauAmicale === true,
             sector: String(u.sector || '').trim()
           });
         });
         if (list.length > 0) users = list;
-        else if (!users.length) users = [...DEFAULT_USERS];
+        else if (currentUser) users = [currentUser];
         saveLocalSnapshot();
-      } catch (err) {
+      } catch (_) {
         loadLocalSnapshot();
-        if (!users.length) users = [...DEFAULT_USERS];
+        if (!users.length && currentUser) users = [currentUser];
       }
     }
 
     async function saveUserToCloud(userObj) {
       const payload = {
         id: userObj.id,
+        uid: userObj.id,
         matricule: String(userObj.matricule || userObj.id).trim(),
         name: userObj.name,
-        pin: String(userObj.pin),
         role: userObj.role === 'admin' ? 'admin' : 'user',
         bureauAmicale: userObj.bureauAmicale === true,
         sector: String(userObj.sector || '').trim()
@@ -1969,7 +1882,6 @@
               <select data-role-action="change-sector" data-id="${esc(u.id)}" aria-label="Secteur de ${esc(u.name)}">
                 ${sectorOptions}
               </select>
-              <button type="button" data-role-action="reset-pin" data-id="${esc(u.id)}">Réinitialiser PIN</button>
               <button type="button" data-role-action="toggle-role" data-id="${esc(u.id)}">
                 ${u.role === 'admin' ? 'Passer en Utilisateur' : 'Promouvoir Admin'}
               </button>
@@ -2142,7 +2054,7 @@
       return knownNames;
     }
 
-    function showAuthScreen(reason = '') {
+    function resetUiToLogin(reason = '') {
       stopInactivityWatcher();
       currentUser = null;
       records = [];
@@ -2151,7 +2063,6 @@
       lastGPS = null;
       proximitySortActive = false;
       proximityOrigin = null;
-      try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
       $('mainApp').classList.add('hidden');
       $('signupView').classList.add('hidden');
       $('authView').classList.remove('hidden');
@@ -2159,22 +2070,30 @@
       sayAuth(reason, reason ? 'error' : 'ok');
     }
 
+    async function logoutUser(reason = '') {
+      stopInactivityWatcher();
+      try {
+        await signOut(auth);
+      } catch (_) {}
+      resetUiToLogin(reason);
+    }
+
     async function activateUserSession(user) {
       currentUser = user;
       updateNetworkBadge();
       try {
-        localStorage.setItem(SESSION_KEY, user.id);
         localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
       } catch (_) {}
       evaluateInactivityState();
       const idDisplay = user.matricule && user.matricule !== user.id
-        ? `${user.id} · mat. ${user.matricule}`
+        ? `mat. ${user.matricule}`
         : user.id;
       const hour = new Date().getHours();
       const greeting = hour >= 18 ? 'Bonsoir' : 'Bonjour';
       $('sessionUserName').textContent = `${greeting} ${user.name} 👋`;
       $('currentUserLabel').textContent = `(${idDisplay})`;
       applyRolePermissions();
+      await seedSectorsIfNeeded();
       await syncAllCloudData();
       resetForm();
       setActiveTab('dashboard');
@@ -2183,6 +2102,9 @@
       if (map) {
         requestAnimationFrame(() => map.invalidateSize(true));
       }
+      $('authView').classList.add('hidden');
+      $('signupView').classList.add('hidden');
+      $('mainApp').classList.remove('hidden');
     }
 
     async function geocodeAddress(query) {
@@ -2597,14 +2519,14 @@
       e.preventDefault();
       const nameClean = $('signupName').value.trim();
       const matriculeRaw = $('signupMatricule').value.trim();
-      const idClean = matriculeRaw.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      const slugClean = normalizeMatriculeSlug(matriculeRaw);
       const pinClean = $('signupPin').value.trim();
 
       if (!nameClean) {
         saySignup('Veuillez saisir votre nom.', 'error');
         return;
       }
-      if (!idClean) {
+      if (!slugClean) {
         saySignup('Veuillez saisir un numéro de matricule valide (lettres ou chiffres).', 'error');
         return;
       }
@@ -2617,47 +2539,37 @@
       saySignup('Création de l’identifiant…', 'ok');
 
       try {
-        await seedDefaultsIfNeeded();
-        await loadUsersFromCloud();
-
-        const exists = users.some(u =>
-          u.id.toLowerCase() === idClean ||
-          String(u.matricule || '').toLowerCase() === matriculeRaw.toLowerCase()
+        initializingSession = true;
+        const cred = await createUserWithEmailAndPassword(
+          auth,
+          matriculeToAuthEmail(slugClean),
+          pinToAuthPassword(pinClean)
         );
-        if (exists) {
-          saySignup(`Ce numéro de matricule (« ${matriculeRaw} ») est déjà enregistré.`, 'error');
-          return;
-        }
-
-        const newUser = {
-          id: idClean,
+        const profile = await ensureUserProfileDoc(cred.user, {
           matricule: matriculeRaw,
           name: nameClean,
-          pin: pinClean,
           role: 'user',
           bureauAmicale: false,
           sector: ''
-        };
-        const synced = await saveUserToCloud(newUser);
-        users.push(newUser);
+        });
         $('signupForm').reset();
-        openLoginPage(matriculeRaw);
-        sayAuth(
-          synced
-            ? `Identifiant créé pour ${nameClean} (matricule : ${matriculeRaw}). Vous pouvez vous connecter.`
-            : `Identifiant créé pour ${nameClean} (enregistré localement, mise en file d'attente de synchro).`,
-          'ok'
-        );
+        await activateUserSession(profile);
+        sayAuth('', 'ok');
+        say(`Identifiant créé et session ouverte pour ${nameClean} !`);
       } catch (err) {
-        saySignup(`Erreur création identifiant : ${err.message}`, 'error');
+        const msg = err.code === 'auth/email-already-in-use'
+          ? `Ce numéro de matricule (« ${matriculeRaw} ») est déjà enregistré.`
+          : `Erreur création identifiant : ${err.message}`;
+        saySignup(msg, 'error');
       } finally {
+        initializingSession = false;
         $('signupSubmitBtn').disabled = false;
       }
     });
 
     $('changePinForm').addEventListener('submit', async e => {
       e.preventDefault();
-      if (!currentUser) return;
+      if (!currentUser || !auth.currentUser) return;
 
       const curPin = $('currentPinInput').value.trim();
       const nextPin = $('newPinInput').value.trim();
@@ -2665,9 +2577,6 @@
 
       if (!curPin || !nextPin || !confPin) {
         return say('Veuillez remplir les trois champs de code PIN.');
-      }
-      if (String(currentUser.pin) !== curPin) {
-        return say('Le code PIN actuel est incorrect.');
       }
       if (nextPin.length < 4) {
         return say('Le nouveau code PIN doit contenir au moins 4 caractères.');
@@ -2677,15 +2586,18 @@
       }
 
       try {
-        currentUser.pin = nextPin;
-        users = users.map(u => u.id === currentUser.id ? { ...u, pin: nextPin } : u);
-        const synced = await saveUserToCloud(currentUser);
+        await signInWithEmailAndPassword(
+          auth,
+          matriculeToAuthEmail(currentUser.matricule || currentUser.id),
+          pinToAuthPassword(curPin)
+        );
+        await updatePassword(auth.currentUser, pinToAuthPassword(nextPin));
         $('changePinForm').reset();
-        say(synced
-          ? 'Votre code PIN a bien été mis à jour.'
-          : 'Code PIN mis à jour (enregistré hors-ligne, en attente de synchro).');
+        say('Votre code PIN et votre mot de passe Firebase Auth ont bien été mis à jour.');
       } catch (err) {
-        say('Erreur mise à jour PIN : ' + err.message);
+        say(err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential'
+          ? 'Le code PIN actuel est incorrect.'
+          : 'Erreur mise à jour PIN : ' + err.message);
       }
     });
 
@@ -2842,10 +2754,11 @@
 
     $('loginForm').addEventListener('submit', async e => {
       e.preventDefault();
-      const idInput = $('loginId').value.trim().toLowerCase();
+      const rawId = $('loginId').value.trim();
+      const slugClean = normalizeMatriculeSlug(rawId);
       const pinInput = $('loginPin').value.trim();
 
-      if (!idInput || !pinInput) {
+      if (!slugClean || !pinInput) {
         sayAuth('Veuillez saisir à la fois l’identifiant ou matricule et le code PIN.', 'error');
         return;
       }
@@ -2854,31 +2767,23 @@
       sayAuth('Connexion en cours…', 'ok');
 
       try {
-        await seedDefaultsIfNeeded();
-        await loadUsersFromCloud();
-
-        const userMatch = users.find(u =>
-          u.id.toLowerCase() === idInput ||
-          String(u.matricule || '').toLowerCase() === idInput
+        initializingSession = true;
+        const cred = await signInWithEmailAndPassword(
+          auth,
+          matriculeToAuthEmail(slugClean),
+          pinToAuthPassword(pinInput)
         );
-        if (!userMatch) {
-          sayAuth(`Identifiant ou matricule « ${idInput} » introuvable.`, 'error');
-          return;
-        }
-        if (String(userMatch.pin) !== pinInput) {
-          sayAuth(`Compte reconnu (${userMatch.name}), mais le code PIN est incorrect.`, 'error');
-          return;
-        }
-
-        await activateUserSession(userMatch);
-        $('authView').classList.add('hidden');
-        $('signupView').classList.add('hidden');
-        $('mainApp').classList.remove('hidden');
+        const profile = await ensureUserProfileDoc(cred.user, { matricule: rawId });
+        await activateUserSession(profile);
         sayAuth('', 'ok');
-        say(`Bienvenue ${userMatch.name} ! Bonne tournée 🚒`);
+        say(`Bienvenue ${profile.name} ! Bonne tournée 🚒`);
       } catch (err) {
-        sayAuth(`Erreur connexion : ${err.message}`, 'error');
+        const msg = (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')
+          ? 'Identifiant, matricule ou code PIN incorrect.'
+          : `Erreur connexion : ${err.message}`;
+        sayAuth(msg, 'error');
       } finally {
+        initializingSession = false;
         $('loginSubmitBtn').disabled = false;
       }
     });
@@ -2888,30 +2793,33 @@
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
 
       const rawId = $('newId').value.trim();
-      const idClean = rawId.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      const slugClean = normalizeMatriculeSlug(rawId);
       const nameClean = $('newName').value.trim();
       const pinClean = $('newPin').value.trim();
       const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
       const bureauAmicaleClean = roleClean !== 'admin' && $('newBureauAmicale').checked;
       const sectorClean = $('newUserSector').value.trim();
 
-      if (!idClean) return say('Veuillez saisir un identifiant ou matricule valide.');
+      if (!slugClean) return say('Veuillez saisir un identifiant ou matricule valide.');
       if (!nameClean) return say('Veuillez saisir un nom affiché.');
       if (pinClean.length < 4) return say('Le code PIN doit contenir au moins 4 caractères.');
-      if (users.some(u => u.id.toLowerCase() === idClean || String(u.matricule || '').toLowerCase() === rawId.toLowerCase())) {
-        return say(`L’identifiant ou matricule « ${rawId} » existe déjà.`);
-      }
 
       try {
         if (sectorClean) await ensureSectorExists(sectorClean);
-        const newUser = { id: idClean, matricule: rawId, name: nameClean, pin: pinClean, role: roleClean, bureauAmicale: bureauAmicaleClean, sector: sectorClean };
-        const synced = await saveUserToCloud(newUser);
-        users.push(newUser);
+        const profileId = `mat_${slugClean}`;
+        const newUser = {
+          id: profileId,
+          matricule: rawId,
+          name: nameClean,
+          role: roleClean,
+          bureauAmicale: bureauAmicaleClean,
+          sector: sectorClean
+        };
+        await saveUserToCloud(newUser);
+        users = users.filter(u => u.id !== profileId).concat(newUser);
         $('registerForm').reset();
         render();
-        say(synced
-          ? `Profil « ${nameClean} » enregistré dans Firestore.`
-          : `Profil « ${nameClean} » enregistré (en file d'attente de synchro).`);
+        say(`Profil « ${nameClean} » créé. L’utilisateur pourra se connecter avec le matricule « ${rawId} » et son PIN (le compte Auth sera lié à sa première connexion).`);
       } catch (err) {
         say('Erreur création profil : ' + err.message);
       }
@@ -2925,19 +2833,7 @@
       if (!targetUser) return;
 
       try {
-        if (btn.dataset.roleAction === 'reset-pin') {
-          const nextPin = prompt(`Nouveau code PIN (4 caractères min.) pour ${targetUser.name} :`, '1234');
-          if (nextPin === null) return;
-          const cleanPin = nextPin.trim();
-          if (cleanPin.length < 4) {
-            return say('Le code PIN doit contenir au moins 4 caractères.');
-          }
-          targetUser.pin = cleanPin;
-          if (currentUser && targetUser.id === currentUser.id) currentUser.pin = cleanPin;
-          await saveUserToCloud(targetUser);
-          render();
-          say(`Code PIN réinitialisé pour ${targetUser.name}.`);
-        } else if (btn.dataset.roleAction === 'toggle-role') {
+        if (btn.dataset.roleAction === 'toggle-role') {
           targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
           await saveUserToCloud(targetUser);
           render();
@@ -2998,7 +2894,7 @@
       }
     });
 
-    $('logoutBtn').addEventListener('click', () => showAuthScreen(''));
+    $('logoutBtn').addEventListener('click', () => logoutUser(''));
 
     $('listToggle').addEventListener('click', () => {
       const content = $('addressListContent');
@@ -3334,19 +3230,16 @@
       if (!confirm(`Archiver ${allCloudRecords.length} fiche(s) dans l'historique N-1 ?`)) return;
 
       try {
-        const archivedList = allCloudRecords.map((x, idx) => {
-          const histItem = {
-            id: 'n1_' + (x.id || (Date.now() + '_' + idx)),
-            addr: x.addr,
-            sector: x.sector || '',
-            status: x.status || '',
-            qty: Number(x.qty || 0),
-            don: Number(x.don || 0),
-            paymentMethod: x.paymentMethod || 'cash',
-            notes: x.notes || ''
-          };
-          return histItem;
-        });
+        const archivedList = allCloudRecords.map((x, idx) => ({
+          id: 'n1_' + (x.id || (Date.now() + '_' + idx)),
+          addr: x.addr,
+          sector: x.sector || '',
+          status: x.status || '',
+          qty: Number(x.qty || 0),
+          don: Number(x.don || 0),
+          paymentMethod: x.paymentMethod || 'cash',
+          notes: x.notes || ''
+        }));
 
         const totalQty = archivedList.reduce((s, item) => s + Number(item.qty || 0), 0);
         const totalDon = archivedList.reduce((s, item) => s + Number(item.don || 0), 0);
@@ -3534,36 +3427,29 @@
     loadPendingQueue();
     updateNetworkBadge();
 
-    (async () => {
-      let savedSessionId = null;
+    onAuthStateChanged(auth, async fbUser => {
+      if (initializingSession) return;
+      if (!fbUser) {
+        resetUiToLogin('');
+        return;
+      }
+
       let lastActivityTs = 0;
       try {
-        savedSessionId = localStorage.getItem(SESSION_KEY);
         lastActivityTs = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
       } catch (_) {}
-
-      if (savedSessionId) {
-        if (lastActivityTs > 0 && Date.now() - lastActivityTs >= INACTIVITY_LIMIT_MS) {
-          showAuthScreen("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
-          return;
-        }
-        try {
-          await seedDefaultsIfNeeded();
-          await loadUsersFromCloud();
-          const activeUser = users.find(u => u.id === savedSessionId);
-          if (activeUser) {
-            await activateUserSession(activeUser);
-            $('authView').classList.add('hidden');
-            $('signupView').classList.add('hidden');
-            $('mainApp').classList.remove('hidden');
-            return;
-          }
-        } catch (err) {
-          console.warn('Reconnexion automatique ignorée :', err);
-        }
+      if (lastActivityTs > 0 && Date.now() - lastActivityTs >= INACTIVITY_LIMIT_MS) {
+        await logoutUser("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
+        return;
       }
-      showAuthScreen('');
-    })();
+
+      try {
+        const profile = await ensureUserProfileDoc(fbUser);
+        await activateUserSession(profile);
+      } catch (err) {
+        console.warn('Chargement session Auth :', err);
+      }
+    });
   </script>
 </body>
 </html>
