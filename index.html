@@ -38,7 +38,7 @@
     }
     header h1 { margin: 4px 0 4px; font-size: 1.45rem; letter-spacing: -0.01em; }
     .sub { opacity: .92; font-size: .92rem; line-height: 1.35; }
-    .ios-install-banner {
+    .ios-install-banner, .android-install-banner {
       background: #eff6ff;
       border: 1px solid #bfdbfe;
       color: #1e3a8a;
@@ -518,6 +518,10 @@
 
     <div id="iosInstallBanner" class="ios-install-banner hidden" role="note">
       <strong>Sur iPhone / iPad :</strong> pour un fonctionnement optimal hors-ligne, ouvrez dans Safari puis touchez <strong>Partager</strong> → <strong>Sur l'écran d'accueil</strong>.
+    </div>
+
+    <div id="androidInstallBanner" class="android-install-banner hidden" role="note">
+      <strong>Sur Android :</strong> pour un fonctionnement optimal hors-ligne, ouvrez le menu <strong>⋮</strong> de Chrome puis touchez <strong>Installer l'application</strong> (ou <strong>Ajouter à l'écran d'accueil</strong>).
     </div>
 
     <!-- ÉCRAN DE CONNEXION -->
@@ -1128,12 +1132,12 @@
       return `pin_${String(pin || '').trim()}`;
     }
 
-    function syncIosInstallHint() {
-      const banner = $('iosInstallBanner');
-      if (!banner) return;
-      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    function syncInstallHints() {
       const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-      banner.classList.toggle('hidden', !(isIos && !isStandalone));
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const isAndroid = /android/i.test(navigator.userAgent);
+      $('iosInstallBanner')?.classList.toggle('hidden', !(isIos && !isStandalone));
+      $('androidInstallBanner')?.classList.toggle('hidden', !(isAndroid && !isStandalone));
     }
 
     function loadPendingQueue() {
@@ -3321,7 +3325,7 @@
       }
     });
 
-    syncIosInstallHint();
+    syncInstallHints();
     updateNetworkBadge();
     loadPendingQueue();
     loadLocalSnapshot();
