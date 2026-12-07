@@ -136,7 +136,7 @@
     }
     .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 2px; }
     .actions button {
-      min-height: 38px;
+      min-height: 44px;
       padding: 6px 8px;
       font-size: .82rem;
       border-radius: 10px;
@@ -158,7 +158,7 @@
       margin-top: 4px;
     }
     .status-btn {
-      min-height: 42px;
+      min-height: 44px;
       padding: 7px 6px;
       font-size: .82rem;
       line-height: 1.2;
@@ -178,7 +178,7 @@
       margin-top: 4px;
     }
     .pay-btn {
-      min-height: 40px;
+      min-height: 44px;
       padding: 6px 6px;
       font-size: .82rem;
       line-height: 1.2;
@@ -200,7 +200,7 @@
     }
     .quick-btn {
       flex: 1 1 auto;
-      min-height: 36px;
+      min-height: 44px;
       padding: 5px 9px;
       font-size: .8rem;
       border-radius: 10px;
@@ -443,6 +443,7 @@
       padding: 8px 8px;
       line-height: 1.2;
     }
+    .profile-controls select { font-size: 16px; }
     .admin-subbox {
       background: #faf7f2;
       border: 1px solid #e7e0d6;
@@ -2449,8 +2450,21 @@
       refreshN1MatchBox();
     }
 
-    function download(content, type, name) {
-      const url = URL.createObjectURL(new Blob([content], { type }));
+    async function download(content, type, name) {
+      const blob = new Blob([content], { type });
+      const isMobile = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
+      if (isMobile && typeof File === 'function' && navigator.share && navigator.canShare) {
+        const file = new File([blob], name, { type });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: name });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+      }
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = name;
