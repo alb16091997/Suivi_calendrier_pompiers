@@ -1651,6 +1651,57 @@
       }
     }
 
+    async function findLegacyUserDoc(matriculeOrSlug) {
+      const slug = normalizeMatriculeSlug(matriculeOrSlug);
+      if (!slug) return null;
+
+      const candidateIds = [`mat_${slug}`, slug];
+      for (const id of candidateIds) {
+        try {
+          const snap = await getDoc(doc(db, 'users', id));
+          if (snap.exists()) {
+            return { id: snap.id, data: snap.data() || {} };
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    async function migrateLegacyDataToUid(oldId, newUid, userName) {
+      if (!oldId || oldId === newUid) return;
+
+      try {
+        const recordsSnap = await getDocs(collection(db, 'records'));
+        const batch = writeBatch(db);
+        let recCount = 0;
+
+        recordsSnap.forEach(d => {
+          const rec = d.data() || {};
+          if (rec.pompierId === oldId) {
+            batch.set(doc(db, 'records', d.id), {
+              ...rec,
+              pompierId: newUid,
+              pompierNom: userName || rec.pompierNom || ''
+            });
+            recCount++;
+          }
+        });
+
+        const oldTargetSnap = await getDoc(doc(db, 'userTargets', oldId));
+        const newTargetSnap = await getDoc(doc(db, 'userTargets', newUid));
+        if (oldTargetSnap.exists() && !newTargetSnap.exists()) {
+          batch.set(doc(db, 'userTargets', newUid), oldTargetSnap.data() || {});
+          recCount++;
+        }
+
+        if (recCount > 0) {
+          await batch.commit();
+        }
+      } catch (err) {
+        console.warn('Migration des fiches vers UID ignorée ou partielle :', err);
+      }
+    }
+
     async function ensureUserProfileDoc(fbUser, fallbackData = {}) {
       const userRef = doc(db, 'users', fbUser.uid);
       const snap = await getDoc(userRef);
@@ -1667,16 +1718,25 @@
       }
 
       const derivedMatricule = String(fallbackData.matricule || fbUser.email?.split('@')[0] || fbUser.uid).trim();
+      const legacy = await findLegacyUserDoc(derivedMatricule);
+      const legData = legacy?.data || {};
+
       const profile = {
         id: fbUser.uid,
         uid: fbUser.uid,
-        matricule: derivedMatricule,
-        name: String(fallbackData.name || derivedMatricule).trim(),
-        role: fallbackData.role === 'admin' ? 'admin' : 'user',
-        bureauAmicale: fallbackData.bureauAmicale === true,
-        sector: String(fallbackData.sector || '').trim()
+        matricule: String(legData.matricule || derivedMatricule).trim(),
+        name: String(legData.name || fallbackData.name || derivedMatricule).trim(),
+        role: legData.role === 'admin' || fallbackData.role === 'admin' ? 'admin' : 'user',
+        bureauAmicale: legData.bureauAmicale === true || fallbackData.bureauAmicale === true,
+        sector: String(legData.sector || fallbackData.sector || '').trim()
       };
+
       await setDoc(userRef, profile);
+
+      if (legacy?.id) {
+        await migrateLegacyDataToUid(legacy.id, fbUser.uid, profile.name);
+      }
+
       return profile;
     }
 
@@ -2496,7 +2556,7 @@
         $('sortByProximityBtn').disabled = false;
         say(err.code === 1
           ? 'Autorisation GPS refusée : activez la localisation pour trier par proximité.'
-          : 'Impossible d’obtenir votre position GPS pour le tri.');
+          : 'Impossible de récupérer la position GPS pour le tri.');
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
     });
 
@@ -2792,90 +2852,127 @@
       e.preventDefault();
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
 
-      const rawId = $('newId').value.trim();
-      const slugClean = normalizeMatriculeSlug(rawId);
-      const nameClean = $('newName').value.trim();
-      const pinClean = $('newPin').value.trim();
-      const roleClean = $('newRole').value === 'admin' ? 'admin' : 'user';
-      const bureauAmicaleClean = roleClean !== 'admin' && $('newBureauAmicale').checked;
-      const sectorClean = $('newUserSector').value.trim();
+      const idRaw = $('newId').value.trim();
+      const slugClean = normalizeMatriculeSlug(idRaw);
+      const name = $('newName').value.trim();
+      const role = $('newRole').value === 'admin' ? 'admin' : 'user';
+      const bureauAmicale = $('newBureauAmicale').checked;
+      const sector = $('newUserSector').value.trim();
+      const pin = $('newPin').value.trim();
 
-      if (!slugClean) return say('Veuillez saisir un identifiant ou matricule valide.');
-      if (!nameClean) return say('Veuillez saisir un nom affiché.');
-      if (pinClean.length < 4) return say('Le code PIN doit contenir au moins 4 caractères.');
+      if (!slugClean || !name || pin.length < 4) {
+        return say('Renseignez un identifiant/matricule valide, un nom et un PIN (4 caractères min.).');
+      }
 
       try {
-        if (sectorClean) await ensureSectorExists(sectorClean);
-        const profileId = `mat_${slugClean}`;
+        const secondaryApp = initializeApp(firebaseConfig, 'adminProvision_' + Date.now());
+        const secondaryAuth = getAuth(secondaryApp);
+        const cred = await createUserWithEmailAndPassword(
+          secondaryAuth,
+          matriculeToAuthEmail(slugClean),
+          pinToAuthPassword(pin)
+        );
+        await signOut(secondaryAuth);
+
+        const newUid = cred.user.uid;
+        const legacy = await findLegacyUserDoc(slugClean);
+        const legData = legacy?.data || {};
+
         const newUser = {
-          id: profileId,
-          matricule: rawId,
-          name: nameClean,
-          role: roleClean,
-          bureauAmicale: bureauAmicaleClean,
-          sector: sectorClean
+          id: newUid,
+          uid: newUid,
+          matricule: String(legData.matricule || idRaw).trim(),
+          name: legData.name || name,
+          role: legData.role === 'admin' ? 'admin' : role,
+          bureauAmicale: legData.bureauAmicale === true || bureauAmicale,
+          sector: legData.sector || sector
         };
+
         await saveUserToCloud(newUser);
-        users = users.filter(u => u.id !== profileId).concat(newUser);
+        if (legacy?.id) {
+          await migrateLegacyDataToUid(legacy.id, newUid, newUser.name);
+        }
+
+        await loadUsersFromCloud();
+        if (canViewGlobal()) {
+          const allSnap = await getDocs(collection(db, 'records'));
+          const allList = [];
+          allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
+          allCloudRecords = allList;
+          records = allList.filter(item => item.pompierId === currentUser.id);
+        }
+
         $('registerForm').reset();
         render();
-        say(`Profil « ${nameClean} » créé. L’utilisateur pourra se connecter avec le matricule « ${rawId} » et son PIN (le compte Auth sera lié à sa première connexion).`);
+        say(`Profil « ${newUser.name} » créé et rattaché à l'UID Auth.`);
       } catch (err) {
-        say('Erreur création profil : ' + err.message);
+        const msg = err.code === 'auth/email-already-in-use'
+          ? 'Ce matricule/identifiant possède déjà un compte Firebase Auth.'
+          : 'Erreur création profil : ' + err.message;
+        say(msg);
       }
     });
 
     $('profilesList').addEventListener('click', async e => {
-      if (!isAdmin()) return;
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
       const btn = e.target.closest('button[data-role-action]');
       if (!btn) return;
-      const targetUser = users.find(u => u.id === btn.dataset.id);
+
+      const targetId = btn.dataset.id;
+      const action = btn.dataset.roleAction;
+      const targetUser = users.find(u => u.id === targetId);
       if (!targetUser) return;
 
-      try {
-        if (btn.dataset.roleAction === 'toggle-role') {
-          targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
-          await saveUserToCloud(targetUser);
-          render();
-          say(`Rôle de ${targetUser.name} mis à jour : ${roleLabels[targetUser.role]}.`);
-        } else if (btn.dataset.roleAction === 'toggle-bureau') {
-          targetUser.bureauAmicale = !targetUser.bureauAmicale;
-          await saveUserToCloud(targetUser);
-          if (currentUser && targetUser.id === currentUser.id) currentUser.bureauAmicale = targetUser.bureauAmicale;
-          render();
-          say(`Accès Bureau amicale ${targetUser.bureauAmicale ? 'accordé à' : 'retiré à'} ${targetUser.name}.`);
-        } else if (btn.dataset.roleAction === 'delete-user') {
-          if (targetUser.id === currentUser.id) return;
-          if (!confirm(`Supprimer le profil ${targetUser.name} ?`)) return;
-          await deleteUserFromCloud(targetUser.id);
-          users = users.filter(u => u.id !== targetUser.id);
-          render();
-          say(`Profil ${targetUser.name} supprimé.`);
+      if (action === 'toggle-role') {
+        targetUser.role = targetUser.role === 'admin' ? 'user' : 'admin';
+        await saveUserToCloud(targetUser);
+        if (currentUser && currentUser.id === targetUser.id) {
+          currentUser.role = targetUser.role;
+          applyRolePermissions();
         }
-      } catch (err) {
-        say('Erreur mise à jour profil : ' + err.message);
+        render();
+        say(`Rôle de ${targetUser.name} mis à jour : ${roleLabels[targetUser.role]}.`);
+      } else if (action === 'toggle-bureau') {
+        targetUser.bureauAmicale = !targetUser.bureauAmicale;
+        await saveUserToCloud(targetUser);
+        if (currentUser && currentUser.id === targetUser.id) {
+          currentUser.bureauAmicale = targetUser.bureauAmicale;
+          applyRolePermissions();
+        }
+        render();
+        say(`Accès Bureau amicale ${targetUser.bureauAmicale ? 'activé' : 'retiré'} pour ${targetUser.name}.`);
+      } else if (action === 'delete-user') {
+        if (currentUser && targetId === currentUser.id) {
+          return say('Impossible de supprimer votre propre profil connecté.');
+        }
+        if (!confirm(`Supprimer le profil « ${targetUser.name} » ?`)) return;
+        users = users.filter(u => u.id !== targetId);
+        await deleteUserFromCloud(targetId);
+        render();
+        say(`Profil « ${targetUser.name} » supprimé.`);
       }
     });
 
     $('profilesList').addEventListener('change', async e => {
-      if (!isAdmin()) return;
-      const select = e.target.closest('select[data-role-action="change-sector"]');
-      if (!select) return;
-      const targetUser = users.find(u => u.id === select.dataset.id);
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const sel = e.target.closest('select[data-role-action="change-sector"]');
+      if (!sel) return;
+
+      const targetId = sel.dataset.id;
+      const targetUser = users.find(u => u.id === targetId);
       if (!targetUser) return;
 
-      try {
-        targetUser.sector = select.value.trim();
-        await saveUserToCloud(targetUser);
-        if (currentUser && targetUser.id === currentUser.id) {
-          currentUser.sector = targetUser.sector;
-          if (!editing) $('sector').value = targetUser.sector;
-        }
-        render();
-        say(`Secteur de ${targetUser.name} mis à jour : ${targetUser.sector || 'Aucun'}.`);
-      } catch (err) {
-        say('Erreur mise à jour secteur : ' + err.message);
+      const nextSector = sel.value.trim();
+      targetUser.sector = nextSector;
+      if (nextSector) await ensureSectorExists(nextSector);
+      await saveUserToCloud(targetUser);
+
+      if (currentUser && currentUser.id === targetUser.id) {
+        currentUser.sector = nextSector;
+        applyRolePermissions();
       }
+      render();
+      say(`Secteur de ${targetUser.name} : ${nextSector || 'aucun'}.`);
     });
 
     $('refreshBtn').addEventListener('click', async () => {
@@ -2884,120 +2981,51 @@
       try {
         await syncAllCloudData();
         render();
-        say(pendingQueue.length
-          ? `Données actualisées (${pendingQueue.length} opération(s) encore en attente hors-ligne).`
-          : 'Données synchronisées.');
+        say('Données synchronisées.');
       } catch (err) {
-        say('Erreur synchronisation : ' + err.message);
+        say('Erreur de synchronisation : ' + err.message);
       } finally {
         $('refreshBtn').disabled = false;
       }
     });
 
-    $('logoutBtn').addEventListener('click', () => logoutUser(''));
-
-    $('listToggle').addEventListener('click', () => {
-      const content = $('addressListContent');
-      const opening = content.classList.contains('hidden');
-      content.classList.toggle('hidden', !opening);
-      $('listToggle').textContent = opening ? 'Masquer les adresses' : 'Afficher les adresses';
-      $('listToggle').setAttribute('aria-expanded', String(opening));
-      if (opening) $('search').focus({ preventScroll: true });
-    });
-
-    $('mapFilter').addEventListener('change', renderMap);
-    $('mapSectorFilter').addEventListener('change', renderMap);
-
-    $('targetQty').addEventListener('change', async () => {
-      if (!currentUser) return;
-      userTarget = Math.max(0, Number($('targetQty').value) || 0);
-      saveLocalSnapshot();
-      const synced = await syncDocOrQueue('userTargets', currentUser.id, { targetQty: userTarget }, `userTargets/${currentUser.id}`);
-      render();
-      say(synced ? 'Objectif personnel enregistré.' : 'Objectif personnel mis en file d’attente hors-ligne.');
-    });
-
-    $('globalTargetQty').addEventListener('change', async () => {
-      if (!isAdmin()) {
-        say('Seul un Admin peut modifier l’objectif global.');
-        render();
-        return;
-      }
-      globalTarget = Math.max(0, Number($('globalTargetQty').value) || 0);
-      saveLocalSnapshot();
-      const synced = await syncDocOrQueue('config', 'global', { globalTargetQty: globalTarget }, 'config/global');
-      render();
-      say(synced ? 'Objectif global enregistré.' : 'Objectif global mis en file d’attente hors-ligne.');
+    $('logoutBtn').addEventListener('click', () => {
+      logoutUser('');
     });
 
     $('gpsBtn').addEventListener('click', () => {
       if (!navigator.geolocation) {
-        $('gpsMessage').textContent = 'La géolocalisation n’est pas disponible dans ce navigateur.';
-        return;
+        return say('La géolocalisation n’est pas disponible dans ce navigateur.');
       }
-      $('gpsBtn').disabled = true;
-      $('gpsMessage').textContent = 'Recherche de la position GPS…';
-
-      navigator.geolocation.getCurrentPosition(async p => {
-        const { latitude: lat, longitude: lon, accuracy } = p.coords;
+      $('gpsMessage').textContent = 'Recherche de votre position GPS…';
+      navigator.geolocation.getCurrentPosition(async pos => {
+        const { latitude: lat, longitude: lon, accuracy } = pos.coords;
         lastGPS = { lat, lon };
-        $('coords').textContent = `Coordonnées : ${lat.toFixed(6)}, ${lon.toFixed(6)} · précision estimée ±${Math.round(accuracy)} m`;
-        $('gpsMessage').textContent = 'Position obtenue. Recherche de l’adresse postale…';
-
+        $('coords').textContent = `Position GPS : ${lat.toFixed(6)}, ${lon.toFixed(6)} (±${Math.round(accuracy)} m)`;
         try {
-          const ignUrl = `https://data.geopf.fr/geocodage/reverse?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}&index=address&limit=5`;
-          const ignResponse = await fetch(ignUrl);
-          if (!ignResponse.ok) throw Error('IGN indisponible');
-
-          const ignData = await ignResponse.json();
-          const candidates = (ignData.features || [])
-            .filter(f => f.properties?.type === 'housenumber')
-            .sort((a, b) => (a.properties.distance ?? Infinity) - (b.properties.distance ?? Infinity));
-
-          let address = '';
-          let city = '';
-
-          if (candidates.length) {
-            const prop = candidates[0].properties;
-            address = prop.label || prop.name;
-            city = prop.city || '';
-            $('gpsMessage').textContent = `Adresse la plus proche trouvée à ${Math.round(prop.distance)} m : vérifie-la avant de l’enregistrer.`;
+          const res = await fetch(`https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`);
+          if (!res.ok) throw new Error('Service d’adressage indisponible');
+          const data = await res.json();
+          const feat = data.features && data.features[0];
+          if (feat?.properties?.label) {
+            $('address').value = feat.properties.label;
+            if (isAdmin() && !$('sector').value.trim()) {
+              $('sector').value = feat.properties.city || feat.properties.postcode || '';
+            }
+            refreshN1MatchBox();
+            $('gpsMessage').textContent = 'Adresse trouvée : vérifiez le numéro et le complément avant d’enregistrer.';
+            say('Adresse GPS récupérée. Vérifiez-la avant de valider.');
           } else {
-            const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=jsonv2&addressdetails=1&accept-language=fr&zoom=18`;
-            const response = await fetch(url);
-            if (!response.ok) throw Error('Service indisponible');
-
-            const d = await response.json();
-            const a = d.address || {};
-            const number = a.house_number || '';
-            const road = a.road || a.residential || a.pedestrian || a.footway || a.path || a.track || a.service || a.living_street || a.unclassified || '';
-            const street = [number, road].filter(Boolean).join(' ');
-            city = a.city || a.town || a.village || a.municipality || a.hamlet || '';
-            address = [street, a.postcode, city, a.state].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
-
-            if (!address) throw Error('Adresse introuvable');
-            $('gpsMessage').textContent = 'Adresse trouvée par OpenStreetMap : vérifie-la avant de l’enregistrer.';
+            $('gpsMessage').textContent = 'Coordonnées enregistrées ; saisissez l’adresse manuellement.';
           }
-
-          if (!address) throw Error('Adresse introuvable');
-          $('address').value = address;
-          if (isAdmin() && !$('sector').value) $('sector').value = city;
-          syncSectorInputLock();
-          refreshN1MatchBox();
-
-          if (records.some(x => x.addr.toLocaleLowerCase('fr') === address.toLocaleLowerCase('fr') && !x.unitLabel)) {
-            $('gpsMessage').textContent = '⚠️ Cette adresse semble déjà enregistrée. Vérifie avant de valider.';
-          }
-        } catch (e) {
-          $('gpsMessage').textContent = 'Position obtenue, mais adresse non trouvée. Saisis ou corrige l’adresse manuellement.';
+        } catch (_) {
+          $('gpsMessage').textContent = 'Coordonnées GPS récupérées ; saisissez l’adresse manuellement.';
         }
-        $('gpsBtn').disabled = false;
-      }, e => {
-        $('gpsMessage').textContent = e.code === 1
-          ? 'Autorisation refusée : active la localisation dans les réglages.'
-          : 'Position GPS indisponible ou délai dépassé.';
-        $('gpsBtn').disabled = false;
-      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      }, err => {
+        $('gpsMessage').textContent = err.code === 1
+          ? 'Autorisation GPS refusée.'
+          : 'Impossible de récupérer la position GPS.';
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
     });
 
     $('form').addEventListener('submit', async e => {
@@ -3005,427 +3033,261 @@
       if (!currentUser) return;
 
       const addr = $('address').value.trim();
-      if (!addr) {
-        say('Veuillez saisir une adresse.');
-        return;
-      }
+      if (!addr) return say('Veuillez saisir une adresse.');
 
-      const unitLabel = $('buildingUnitField').classList.contains('hidden')
-        ? ''
-        : $('unitLabel').value.trim();
-
-      const duplicate = records.find(x =>
-        x.addr.toLocaleLowerCase('fr') === addr.toLocaleLowerCase('fr') &&
-        String(x.unitLabel || '').toLocaleLowerCase('fr') === unitLabel.toLocaleLowerCase('fr') &&
-        x.id !== editing
-      );
-      if (duplicate && !confirm('Cette adresse / lot existe déjà. Ajouter quand même une deuxième fiche ?')) {
-        return;
-      }
-
-      const sectorClean = isAdmin()
+      const sector = isAdmin()
         ? $('sector').value.trim()
         : String(currentUser.sector || '').trim();
 
-      const statusVal = $('status').value || 'todo';
-      const repassDateVal = statusVal === 'absent' ? $('repassDate').value : '';
-      const repassSlotVal = statusVal === 'absent' ? $('repassSlot').value.trim() : '';
-
-      const old = records.find(x => x.id === editing) || allCloudRecords.find(x => x.id === editing);
-      let lat = lastGPS?.lat ?? old?.lat ?? null;
-      let lon = lastGPS?.lon ?? old?.lon ?? null;
-
-      $('submitBtn').disabled = true;
-
-      try {
-        if (isAdmin() && sectorClean) {
-          try {
-            await ensureSectorExists(sectorClean);
-          } catch (_) {}
-        }
-
-        if ((lat === null || lon === null) && navigator.onLine !== false) {
-          try {
-            const query = [addr, sectorClean].filter(Boolean).join(', ');
-            const geo = await geocodeAddress(query);
-            if (geo) {
-              lat = geo.lat;
-              lon = geo.lon;
-            }
-          } catch (_) {}
-        }
-
-        const item = {
-          id: editing || 'a' + Date.now() + Math.random().toString(36).slice(2),
-          pompierId: old?.pompierId || currentUser.id,
-          pompierNom: old?.pompierNom || currentUser.name,
-          addr,
-          unitLabel,
-          sector: sectorClean,
-          date: $('date').value || today(),
-          status: statusVal,
-          repassDate: repassDateVal,
-          repassSlot: repassSlotVal,
-          qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
-          don: Math.max(0, Number($('don').value) || 0),
-          paymentMethod: ['cash', 'check', 'card'].includes($('paymentMethod').value) ? $('paymentMethod').value : 'cash',
-          notes: $('notes').value.trim(),
-          lat,
-          lon
-        };
-
-        if (editing) {
-          records = records.map(x => x.id === editing ? item : x);
-          allCloudRecords = allCloudRecords.map(x => x.id === editing ? item : x);
-        } else {
-          records.push(item);
-          allCloudRecords.push(item);
-        }
-
-        saveLocalSnapshot();
-        const synced = await syncDocOrQueue('records', item.id, item, `records/${item.id}`);
-
-        resetForm();
-        render();
-
-        say(synced
-          ? 'Fiche enregistrée et synchronisée. Belle tournée ! 🚒'
-          : `Fiche enregistrée en local (${pendingQueue.length} opération(s) en file d’attente).`);
-      } catch (err) {
-        say('Erreur enregistrement : ' + (err?.message || err));
-      } finally {
-        $('submitBtn').disabled = false;
+      if (sector && isAdmin()) {
+        await ensureSectorExists(sector);
       }
+
+      const unitLabel = $('buildingUnitField').classList.contains('hidden')
+        ? (editing?.unitLabel || '')
+        : $('unitLabel').value.trim();
+
+      let lat = editing ? editing.lat : (lastGPS ? lastGPS.lat : null);
+      let lon = editing ? editing.lon : (lastGPS ? lastGPS.lon : null);
+
+      if ((lat === null || lon === null) && navigator.onLine !== false) {
+        const geo = await geocodeAddress(addr);
+        if (geo) {
+          lat = geo.lat;
+          lon = geo.lon;
+        }
+      }
+
+      const item = {
+        id: editing ? editing.id : ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        pompierId: editing ? editing.pompierId : currentUser.id,
+        pompierNom: editing ? editing.pompierNom : currentUser.name,
+        addr,
+        unitLabel,
+        sector,
+        date: $('date').value || today(),
+        status: $('status').value || 'todo',
+        repassDate: $('status').value === 'absent' ? ($('repassDate').value || '') : '',
+        repassSlot: $('status').value === 'absent' ? ($('repassSlot').value.trim() || '') : '',
+        qty: Math.max(0, Math.floor(Number($('qty').value) || 0)),
+        don: Math.max(0, Number($('don').value) || 0),
+        paymentMethod: ['cash', 'check', 'card'].includes($('paymentMethod').value) ? $('paymentMethod').value : 'cash',
+        notes: $('notes').value.trim(),
+        lat,
+        lon
+      };
+
+      const idxRec = records.findIndex(x => x.id === item.id);
+      if (idxRec >= 0) records[idxRec] = item;
+      else records.push(item);
+
+      const idxAll = allCloudRecords.findIndex(x => x.id === item.id);
+      if (idxAll >= 0) allCloudRecords[idxAll] = item;
+      else allCloudRecords.push(item);
+
+      await upsertRecordInCloud(item);
+      resetForm();
+      render();
+      say(navigator.onLine === false ? 'Fiche enregistrée hors-ligne (sera synchronisée).' : 'Fiche enregistrée.');
     });
 
-    $('cancelBtn').addEventListener('click', resetForm);
+    $('cancelBtn').addEventListener('click', () => {
+      resetForm();
+      say('Modification annulée.');
+    });
 
-    $('list').addEventListener('click', async e => {
-      const b = e.target.closest('button[data-action]');
-      if (!b) return;
-      const x = (canViewGlobal() ? allCloudRecords : records).find(v => v.id === b.dataset.id);
-      if (!x) return;
-      if (!canEditRecord(x) && !isAdmin()) {
-        return say('Consultation seule : vous ne pouvez modifier que vos propres fiches.');
-      }
-
-      try {
-        if (b.dataset.action === 'add-cal') {
-          x.qty = Math.max(0, Math.floor(Number(x.qty || 0))) + 1;
-          if (x.status === 'todo') {
-            x.status = 'done';
-            if (!x.date) x.date = today();
-            x.repassDate = '';
-            x.repassSlot = '';
-          }
-          saveLocalSnapshot();
-          const synced = await upsertRecordInCloud(x);
-          say(synced
-            ? `+1 calendrier enregistré (${x.qty} cal. sur cette fiche) et synchronisé.`
-            : `+1 calendrier enregistré (${x.qty} cal.) hors-ligne (en file d’attente).`);
-          render();
-        } else if (b.dataset.action === 'repass') {
-          x.status = 'absent';
-          if (!x.repassDate) {
-            x.repassDate = tomorrow();
-          }
-          if (!x.repassSlot) {
-            x.repassSlot = 'Après 18h';
-          }
-          saveLocalSnapshot();
-          const synced = await upsertRecordInCloud(x);
-          say(synced
-            ? `Repasse planifiée au ${x.repassDate} (${x.repassSlot}) et synchronisée.`
-            : `Repasse planifiée au ${x.repassDate} (${x.repassSlot}) hors-ligne (en file d’attente).`);
-          render();
-        } else if (b.dataset.action === 'edit') {
-          editing = x.id;
-          $('address').value = x.addr;
-          setBuildingUnitVisibility(Boolean(x.unitLabel));
-          $('unitLabel').value = x.unitLabel || '';
-          $('sector').value = isAdmin() ? x.sector : String(currentUser.sector || '');
-          $('date').value = x.date;
-          setStatusValue(x.status);
-          $('repassDate').value = x.repassDate || '';
-          $('repassSlot').value = x.repassSlot || '';
-          $('qty').value = x.qty;
-          $('don').value = x.don;
-          setPaymentValue(x.paymentMethod || 'cash');
-          $('notes').value = x.notes;
-          $('formTitle').textContent = 'Modifier une adresse';
-          $('submitBtn').textContent = 'Enregistrer les modifications';
-          $('cancelBtn').classList.remove('hidden');
-          syncSectorInputLock();
-          refreshN1MatchBox();
-          $('formTitle').scrollIntoView({ behavior: 'smooth' });
-        } else if (b.dataset.action === 'done' || b.dataset.action === 'absent') {
-          x.status = b.dataset.action;
-          if (x.status === 'done') {
-            if (!x.date) x.date = today();
-            x.repassDate = '';
-            x.repassSlot = '';
-          }
-          saveLocalSnapshot();
-          const synced = await upsertRecordInCloud(x);
-          say(synced ? 'Statut synchronisé !' : 'Statut enregistré hors-ligne (en file d’attente).');
-          render();
-        } else if (b.dataset.action === 'delete') {
-          if (!isAdmin()) {
-            return say('La suppression d’une fiche est réservée au rôle Admin.');
-          }
-          if (confirm('Supprimer cette adresse ?')) {
-            records = records.filter(v => v.id !== x.id);
-            allCloudRecords = allCloudRecords.filter(v => v.id !== x.id);
-            saveLocalSnapshot();
-            const synced = await deleteRecordInCloud(x.id);
-            render();
-            say(synced ? 'Adresse supprimée.' : 'Suppression mise en file d’attente hors-ligne.');
-          }
-        }
-      } catch (err) {
-        say('Erreur action : ' + err.message);
-      }
+    $('listToggle').addEventListener('click', () => {
+      const hidden = $('addressListContent').classList.toggle('hidden');
+      $('listToggle').textContent = hidden ? 'Afficher les adresses' : 'Masquer les adresses';
+      $('listToggle').setAttribute('aria-expanded', String(!hidden));
     });
 
     $('search').addEventListener('input', render);
     $('filter').addEventListener('change', render);
     $('sectorFilter').addEventListener('change', render);
+    $('mapFilter').addEventListener('change', renderMap);
+    $('mapSectorFilter').addEventListener('change', renderMap);
+
+    $('list').addEventListener('click', async e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+      const item = records.find(x => x.id === id) || allCloudRecords.find(x => x.id === id);
+      if (!item || !canEditRecord(item)) return;
+
+      if (action === 'edit') {
+        editing = { ...item };
+        $('address').value = item.addr || '';
+        setBuildingUnitVisibility(Boolean(item.unitLabel));
+        $('unitLabel').value = item.unitLabel || '';
+        $('sector').value = isAdmin() ? (item.sector || '') : String(currentUser.sector || '');
+        $('date').value = item.date || today();
+        setStatusValue(item.status || 'todo');
+        $('repassDate').value = item.repassDate || '';
+        $('repassSlot').value = item.repassSlot || '';
+        $('qty').value = Number(item.qty || 0);
+        $('don').value = Number(item.don || 0);
+        setPaymentValue(item.paymentMethod || 'cash');
+        $('notes').value = item.notes || '';
+        $('formTitle').textContent = 'Modifier l’adresse';
+        $('submitBtn').textContent = 'Enregistrer les modifications';
+        $('cancelBtn').classList.remove('hidden');
+        $('addressListContent').classList.remove('hidden');
+        $('listToggle').textContent = 'Masquer les adresses';
+        $('listToggle').setAttribute('aria-expanded', 'true');
+        refreshN1MatchBox();
+        $('address').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      if (action === 'add-cal') {
+        item.qty = Number(item.qty || 0) + 1;
+        if (item.status === 'todo') item.status = 'done';
+        await upsertRecordInCloud(item);
+        render();
+        say(`+1 calendrier ajouté pour ${item.addr}.`);
+      } else if (action === 'repass') {
+        item.status = 'absent';
+        if (!item.repassDate) item.repassDate = tomorrow();
+        if (!item.repassSlot) item.repassSlot = 'Après 18h';
+        await upsertRecordInCloud(item);
+        render();
+        say(`Repasse planifiée (${item.repassDate} · ${item.repassSlot}) pour ${item.addr}.`);
+      } else if (action === 'done') {
+        item.status = 'done';
+        item.date = item.date || today();
+        await upsertRecordInCloud(item);
+        render();
+        say(`Marqué « Visité » : ${item.addr}.`);
+      } else if (action === 'absent') {
+        item.status = 'absent';
+        if (!item.repassDate) item.repassDate = tomorrow();
+        await upsertRecordInCloud(item);
+        render();
+        say(`Marqué « Absent – à repasser » : ${item.addr}.`);
+      } else if (action === 'delete' && isAdmin()) {
+        if (!confirm(`Supprimer la fiche « ${item.addr} » ?`)) return;
+        records = records.filter(x => x.id !== id);
+        allCloudRecords = allCloudRecords.filter(x => x.id !== id);
+        await deleteRecordInCloud(id);
+        render();
+        say('Fiche supprimée.');
+      }
+    });
+
+    $('targetQty').addEventListener('change', async () => {
+      if (!currentUser) return;
+      userTarget = Math.max(0, Math.floor(Number($('targetQty').value) || 0));
+      saveLocalSnapshot();
+      await syncDocOrQueue('userTargets', currentUser.id, { targetQty: userTarget }, `userTargets/${currentUser.id}`);
+      render();
+    });
+
+    $('globalTargetQty').addEventListener('change', async () => {
+      if (!isAdmin()) return;
+      globalTarget = Math.max(0, Math.floor(Number($('globalTargetQty').value) || 0));
+      saveLocalSnapshot();
+      await syncDocOrQueue('config', 'global', { globalTargetQty: globalTarget }, 'config/global');
+      render();
+    });
 
     $('csvBtn').addEventListener('click', () => {
-      download(
-        buildCsvFromRecords(records),
-        'text/csv;charset=utf-8',
-        `suivi_calendriers_${currentUser?.id || 'cloud'}.csv`
-      );
+      if (!currentUser) return;
+      download(buildCsvFromRecords(records), 'text/csv;charset=utf-8', `calendriers_${currentUser.matricule || currentUser.id}_${today()}.csv`);
     });
 
     $('globalCsvBtn').addEventListener('click', () => {
-      if (!canViewGlobal()) {
-        return say('L’export CSV global est réservé au Bureau amicale et à l’Admin.');
-      }
-      const sortedAll = [...allCloudRecords].sort((a, b) =>
-        String(a.pompierNom || a.pompierId || '').localeCompare(String(b.pompierNom || b.pompierId || ''), 'fr') ||
-        String(a.sector || '').localeCompare(String(b.sector || ''), 'fr') ||
-        String(a.addr || '').localeCompare(String(b.addr || ''), 'fr')
-      );
-      download(
-        buildCsvFromRecords(sortedAll),
-        'text/csv;charset=utf-8',
-        `suivi_calendriers_global_${today()}.csv`
-      );
-      say(`Export CSV global généré (${sortedAll.length} fiche(s) toutes tournées).`);
+      if (!canViewGlobal()) return say('Action réservée au Bureau amicale et à l’Admin.');
+      download(buildCsvFromRecords(allCloudRecords), 'text/csv;charset=utf-8', `calendriers_global_${today()}.csv`);
     });
 
     $('jsonBtn').addEventListener('click', () => {
-      download(
-        JSON.stringify(records, null, 2),
-        'application/json',
-        `sauvegarde_calendriers_${currentUser?.id || 'cloud'}.json`
-      );
+      if (!currentUser) return;
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        user: currentUser,
+        userTarget,
+        records
+      };
+      download(JSON.stringify(payload, null, 2), 'application/json', `sauvegarde_calendriers_${currentUser.matricule || currentUser.id}_${today()}.json`);
     });
 
     $('archiveN1Btn').addEventListener('click', async () => {
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
-      if (!allCloudRecords.length) return say('Aucune fiche à archiver.');
+      if (!allCloudRecords.length) return say('Aucune fiche active à archiver.');
       if (!confirm(`Archiver ${allCloudRecords.length} fiche(s) dans l'historique N-1 ?`)) return;
 
-      try {
-        const archivedList = allCloudRecords.map((x, idx) => ({
-          id: 'n1_' + (x.id || (Date.now() + '_' + idx)),
-          addr: x.addr,
-          sector: x.sector || '',
-          status: x.status || '',
-          qty: Number(x.qty || 0),
-          don: Number(x.don || 0),
-          paymentMethod: x.paymentMethod || 'cash',
-          notes: x.notes || ''
-        }));
+      const archivedAt = nowFormatted();
+      const totalQty = allCloudRecords.reduce((s, r) => s + Number(r.qty || 0), 0);
+      const totalDon = allCloudRecords.reduce((s, r) => s + Number(r.don || 0), 0);
+      const batch = writeBatch(db);
 
-        const totalQty = archivedList.reduce((s, item) => s + Number(item.qty || 0), 0);
-        const totalDon = archivedList.reduce((s, item) => s + Number(item.don || 0), 0);
-        const meta = {
-          archivedAt: nowFormatted(),
-          archivedBy: currentUser?.name || currentUser?.id || 'Admin',
-          count: archivedList.length,
-          totalQty,
-          totalDon
-        };
+      allCloudRecords.forEach(rec => {
+        const archiveId = rec.id || ('n1_' + Math.random().toString(36).slice(2, 8));
+        batch.set(doc(db, 'history_n1', archiveId), { ...rec, archivedAt });
+      });
+      const meta = { archivedAt, count: allCloudRecords.length, totalQty, totalDon };
+      batch.set(doc(db, 'config', 'history_n1_meta'), meta);
+      await batch.commit();
 
-        historyN1Records = archivedList;
-        historyN1Meta = meta;
-        saveLocalSnapshot();
-
-        if (navigator.onLine === false) {
-          enqueueOperation({
-            type: 'batchSet',
-            col: 'history_n1',
-            items: archivedList.map(item => ({ id: item.id, data: item })),
-            key: 'batch/history_n1'
-          });
-          enqueueOperation({
-            type: 'set',
-            col: 'config',
-            id: 'history_n1_meta',
-            data: meta,
-            key: 'config/history_n1_meta'
-          });
-          say(`${archivedList.length} fiche(s) archivées en N-1 (en file d’attente hors-ligne).`);
-        } else {
-          try {
-            const batch = writeBatch(db);
-            archivedList.forEach(item => batch.set(doc(db, 'history_n1', item.id), item));
-            batch.set(doc(db, 'config', 'history_n1_meta'), meta);
-            await batch.commit();
-            say(`${archivedList.length} fiche(s) archivées en N-1 (${meta.archivedAt}).`);
-          } catch (_) {
-            enqueueOperation({
-              type: 'batchSet',
-              col: 'history_n1',
-              items: archivedList.map(item => ({ id: item.id, data: item })),
-              key: 'batch/history_n1'
-            });
-            enqueueOperation({
-              type: 'set',
-              col: 'config',
-              id: 'history_n1_meta',
-              data: meta,
-              key: 'config/history_n1_meta'
-            });
-            say(`${archivedList.length} fiche(s) archivées en N-1 (en file d’attente hors-ligne).`);
-          }
-        }
-        render();
-      } catch (err) {
-        say('Erreur archivage N-1 : ' + err.message);
-      }
+      historyN1Records = allCloudRecords.map(r => ({ ...r, archivedAt }));
+      historyN1Meta = meta;
+      saveLocalSnapshot();
+      render();
+      say(`${allCloudRecords.length} fiche(s) archivée(s) en N-1.`);
     });
 
     $('restore').addEventListener('change', async e => {
-      if (!isAdmin()) {
-        say('L’importation JSON est réservée au rôle Admin.');
-        e.target.value = '';
-        return;
-      }
-      const file = e.target.files[0];
-      if (!file) return say('Aucun fichier sélectionné.');
-      say('Lecture du fichier : ' + file.name);
-
+      if (!isAdmin()) return say('Import JSON réservé aux utilisateurs Admin.');
+      const file = e.target.files?.[0];
+      if (!file) return;
       try {
-        const content = await file.text();
-        const data = JSON.parse(content);
-        const imported = Array.isArray(data)
-          ? data
-          : Array.isArray(data.records)
-            ? data.records
-            : Array.isArray(data.data)
-              ? data.data
-              : null;
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const imported = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.records) ? parsed.records : []);
+        if (!imported.length) return say('Aucune fiche trouvée dans ce fichier JSON.');
 
-        if (!imported) throw new Error('Le fichier ne contient pas de liste de fiches reconnue.');
-        if (!imported.every(x => x && typeof x.addr === 'string')) {
-          throw new Error('Certaines fiches ne contiennent pas d’adresse valide.');
-        }
-        if (!confirm(`Importer ${imported.length} fiche(s) pour ${currentUser.name} ?`)) {
-          return say('Import annulé.');
-        }
-
-        const normalized = imported.map((x, idx) => ({
-          ...x,
-          id: x.id || `imp_${Date.now()}_${idx}`,
-          pompierId: x.pompierId || currentUser.id,
-          pompierNom: x.pompierNom || currentUser.name,
-          sector: String(x.sector || '').trim(),
-          paymentMethod: ['cash', 'check', 'card'].includes(x.paymentMethod) ? x.paymentMethod : 'cash'
-        }));
-
-        for (const item of normalized) {
-          records = records.filter(r => r.id !== item.id).concat(item);
-          allCloudRecords = allCloudRecords.filter(r => r.id !== item.id).concat(item);
-          if (item.sector) await ensureSectorExists(item.sector);
-        }
-        saveLocalSnapshot();
-
-        if (navigator.onLine === false) {
-          normalized.forEach(item => enqueueOperation({
-            type: 'set',
-            col: 'records',
-            id: item.id,
-            data: item,
-            key: `records/${item.id}`
-          }));
-        } else {
-          try {
-            const batch = writeBatch(db);
-            normalized.forEach(item => batch.set(doc(db, 'records', item.id), item));
-            await batch.commit();
-          } catch (_) {
-            normalized.forEach(item => enqueueOperation({
-              type: 'set',
-              col: 'records',
-              id: item.id,
-              data: item,
-              key: `records/${item.id}`
-            }));
+        const batch = writeBatch(db);
+        for (const raw of imported) {
+          const id = raw.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+          const normalized = {
+            ...raw,
+            id,
+            pompierId: raw.pompierId || currentUser.id,
+            pompierNom: raw.pompierNom || currentUser.name,
+            qty: Number(raw.qty || 0),
+            don: Number(raw.don || 0)
+          };
+          batch.set(doc(db, 'records', id), normalized);
+          if (normalized.sector) {
+            await ensureSectorExists(normalized.sector);
           }
         }
-
-        resetForm();
+        await batch.commit();
+        await syncAllCloudData();
         render();
-        say(normalized.length + ' adresse(s) importée(s).');
+        say(`${imported.length} fiche(s) importée(s).`);
       } catch (err) {
-        say('Erreur lors de l’import : ' + err.message);
+        say('Erreur import JSON : ' + err.message);
       } finally {
         e.target.value = '';
       }
     });
 
     $('clearBtn').addEventListener('click', async () => {
-      if (!currentUser) return;
-      if (!isAdmin()) return say('La suppression des données est réservée au rôle Admin.');
-      if (confirm(`Supprimer toutes les adresses de ${currentUser.name} ?`) && confirm('Confirmer définitivement cette suppression ?')) {
-        try {
-          const idsToDelete = records.map(item => item.id);
-          records = [];
-          allCloudRecords = allCloudRecords.filter(item => item.pompierId !== currentUser.id);
-          saveLocalSnapshot();
+      if (!isAdmin()) return say('Suppression réservée aux utilisateurs Admin.');
+      const ownRecords = allCloudRecords.filter(r => r.pompierId === currentUser.id);
+      if (!ownRecords.length) return say('Aucune fiche à effacer pour votre compte.');
+      if (!confirm(`Effacer vos ${ownRecords.length} fiche(s) actuelle(s) ?`)) return;
 
-          if (idsToDelete.length > 0) {
-            if (navigator.onLine === false) {
-              idsToDelete.forEach(id => enqueueOperation({
-                type: 'delete',
-                col: 'records',
-                id,
-                key: `del/records/${id}`
-              }));
-            } else {
-              try {
-                const batch = writeBatch(db);
-                idsToDelete.forEach(id => batch.delete(doc(db, 'records', id)));
-                await batch.commit();
-              } catch (_) {
-                idsToDelete.forEach(id => enqueueOperation({
-                  type: 'delete',
-                  col: 'records',
-                  id,
-                  key: `del/records/${id}`
-                }));
-              }
-            }
-          }
-
-          resetForm();
-          render();
-          say('Toutes les fiches de ce profil ont été supprimées.');
-        } catch (err) {
-          say('Erreur suppression : ' + err.message);
-        }
-      }
+      const batch = writeBatch(db);
+      ownRecords.forEach(r => batch.delete(doc(db, 'records', r.id)));
+      await batch.commit();
+      await syncAllCloudData();
+      render();
+      say('Vos fiches ont été effacées.');
     });
-
-    syncIosInstallHint();
-    setupInactivityListeners();
-    loadPendingQueue();
-    updateNetworkBadge();
 
     onAuthStateChanged(auth, async fbUser => {
       if (initializingSession) return;
@@ -3433,23 +3295,23 @@
         resetUiToLogin('');
         return;
       }
-
-      let lastActivityTs = 0;
       try {
-        lastActivityTs = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
-      } catch (_) {}
-      if (lastActivityTs > 0 && Date.now() - lastActivityTs >= INACTIVITY_LIMIT_MS) {
-        await logoutUser("Session expirée après 15 minutes d’inactivité. Veuillez vous reconnecter.");
-        return;
-      }
-
-      try {
+        initializingSession = true;
         const profile = await ensureUserProfileDoc(fbUser);
         await activateUserSession(profile);
       } catch (err) {
-        console.warn('Chargement session Auth :', err);
+        console.warn('Erreur restauration session Auth :', err);
+        resetUiToLogin('');
+      } finally {
+        initializingSession = false;
       }
     });
+
+    syncIosInstallHint();
+    updateNetworkBadge();
+    loadPendingQueue();
+    loadLocalSnapshot();
+    setupInactivityListeners();
   </script>
 </body>
 </html>
