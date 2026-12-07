@@ -12,8 +12,8 @@
   <style>
     :root {
       font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-      color: #202124;
-      background: #f4f5f7;
+      color: #292524;
+      background: #faf8f5;
     }
     * { box-sizing: border-box; min-width: 0; }
     html, body {
@@ -22,20 +22,43 @@
       width: 100%;
       max-width: 100vw;
       overflow-x: hidden;
+      background: #faf8f5;
     }
     body { padding: 12px; }
     .app { max-width: 900px; margin: auto; width: 100%; min-width: 0; }
-    h1 { font-size: 1.4rem; margin: .2rem 0; line-height: 1.25; }
-    h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.3; }
-    h3 { font-size: 1rem; margin: 14px 0 8px; line-height: 1.3; }
+
+    header {
+      background: linear-gradient(135deg, #b91c1c 0%, #dc2626 65%, #ea580c 100%);
+      color: #ffffff;
+      padding: 16px 18px;
+      border-radius: 18px;
+      box-shadow: 0 6px 18px rgba(185, 28, 28, 0.18);
+      margin-bottom: 10px;
+    }
+    header h1 {
+      font-size: 1.4rem;
+      margin: 4px 0;
+      line-height: 1.25;
+      color: #ffffff;
+    }
+    header .sub {
+      color: #fee2e2;
+      font-size: .86rem;
+      line-height: 1.4;
+    }
+
+    h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.3; color: #1c1917; }
+    h3 { font-size: 1rem; margin: 14px 0 8px; line-height: 1.3; color: #292524; }
     p, .sub, .muted { overflow-wrap: anywhere; }
-    .sub, .muted { color: #626b75; font-size: .86rem; line-height: 1.4; }
+    .sub, .muted { color: #6b635b; font-size: .86rem; line-height: 1.4; }
+
     .panel {
-      background: white;
-      border: 1px solid #ddd;
-      border-radius: 14px;
-      padding: 14px;
+      background: #ffffff;
+      border: 1px solid #ede8e2;
+      border-radius: 16px;
+      padding: 15px;
       margin: 10px 0;
+      box-shadow: 0 2px 10px rgba(41, 37, 36, 0.04);
       width: 100%;
       max-width: 100%;
       overflow: hidden;
@@ -46,25 +69,30 @@
       gap: 9px;
     }
     .stat {
-      background: #f2f3f5;
-      border-radius: 10px;
+      background: #faf7f2;
+      border: 1px solid #f1ebe3;
+      border-radius: 12px;
       padding: 10px 11px;
       min-width: 0;
       overflow-wrap: anywhere;
     }
-    .stat.global { background: #fef2f2; border: 1px solid #fecaca; }
-    .stat b { display: block; font-size: 1.3rem; margin-top: 4px; line-height: 1.2; }
+    .stat.global {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+    }
+    .stat b { display: block; font-size: 1.3rem; margin-top: 4px; line-height: 1.2; color: #1c1917; }
+
     .breakdown {
       margin-top: 12px;
       padding-top: 10px;
-      border-top: 1px solid #e5e7eb;
+      border-top: 1px solid #ede8e2;
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
     }
     .breakdown-chip {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
+      background: #faf7f2;
+      border: 1px solid #e7e0d6;
       border-radius: 999px;
       padding: 6px 11px;
       font-size: .82rem;
@@ -78,9 +106,9 @@
       margin-top: 10px;
     }
     .sector-card {
-      border: 1px solid #e5e7eb;
-      background: #fafafa;
-      border-radius: 12px;
+      border: 1px solid #ede8e2;
+      background: #fdfcfb;
+      border-radius: 14px;
       padding: 10px 12px;
       min-width: 0;
     }
@@ -94,25 +122,34 @@
     }
     .sector-metrics {
       font-size: .85rem;
-      color: #374151;
+      color: #44403c;
       line-height: 1.4;
       overflow-wrap: anywhere;
     }
-    label { display: block; font-size: .86rem; font-weight: 600; margin: 10px 0 5px; }
+
+    label { display: block; font-size: .86rem; font-weight: 600; margin: 10px 0 5px; color: #292524; }
     input, select, textarea {
       width: 100%;
       max-width: 100%;
       min-height: 44px;
       padding: 10px 12px;
-      border: 1px solid #c8cdd2;
-      border-radius: 10px;
+      border: 1px solid #d6cfc7;
+      border-radius: 12px;
       font: inherit;
       font-size: 16px;
-      background: white;
+      background: #ffffff;
+      color: #292524;
     }
-    input[readonly] { background: #f3f4f6; color: #4b5563; cursor: not-allowed; }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #dc2626;
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+    }
+    input[readonly] { background: #f5f2ed; color: #57534e; cursor: not-allowed; }
+
     button,
     .status-btn,
+    .pay-btn,
     .quick-btn,
     .pin-toggle,
     .list-heading-actions button,
@@ -121,16 +158,26 @@
       touch-action: manipulation;
     }
     button {
-      border: 1px solid #c8cdd2;
-      border-radius: 10px;
+      border: 1px solid #d6cfc7;
+      border-radius: 12px;
       padding: 10px 13px;
-      background: #fff;
+      background: #ffffff;
+      color: #292524;
       font-weight: 600;
       cursor: pointer;
       max-width: 100%;
     }
-    button.primary { background: #b91c1c; color: white; border-color: #b91c1c; }
-    button.active-sort { background: #166534; color: white; border-color: #166534; }
+    button.primary {
+      background: linear-gradient(135deg, #b91c1c, #dc2626);
+      color: white;
+      border-color: #b91c1c;
+      box-shadow: 0 2px 6px rgba(185, 28, 28, 0.2);
+    }
+    button.active-sort {
+      background: linear-gradient(135deg, #15803d, #16a34a);
+      color: white;
+      border-color: #15803d;
+    }
     button:disabled { opacity: .55; cursor: wait; }
 
     .status-btn-group {
@@ -143,10 +190,10 @@
       min-height: 46px;
       padding: 9px 8px;
       font-size: .84rem;
-      border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      color: #1e293b;
+      border-radius: 12px;
+      border: 1px solid #e2dbd2;
+      background: #faf7f2;
+      color: #292524;
       text-align: center;
       line-height: 1.25;
       overflow-wrap: anywhere;
@@ -170,10 +217,35 @@
       box-shadow: inset 0 0 0 1px #dc2626;
     }
     .status-btn.active[data-status="refused"] {
-      background: #f3f4f6;
-      border-color: #4b5563;
-      color: #1f2937;
-      box-shadow: inset 0 0 0 1px #4b5563;
+      background: #f5f5f4;
+      border-color: #57534e;
+      color: #1c1917;
+      box-shadow: inset 0 0 0 1px #57534e;
+    }
+
+    .pay-btn-group {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .pay-btn {
+      min-height: 46px;
+      padding: 9px 8px;
+      font-size: .86rem;
+      border-radius: 12px;
+      border: 1px solid #e2dbd2;
+      background: #faf7f2;
+      color: #292524;
+      text-align: center;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .pay-btn.active {
+      background: #fff7ed;
+      border-color: #ea580c;
+      color: #9a3412;
+      box-shadow: inset 0 0 0 1px #ea580c;
     }
 
     .quick-bar {
@@ -186,14 +258,14 @@
       padding: 8px 12px;
       font-size: .84rem;
       border-radius: 999px;
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      color: #1e293b;
+      background: #faf7f2;
+      border: 1px solid #e2dbd2;
+      color: #292524;
     }
     .quick-btn.don-btn {
-      background: #fef2f2;
-      border-color: #fecaca;
-      color: #991b1b;
+      background: #fff1f2;
+      border-color: #fecdd3;
+      color: #9f1239;
     }
     .link-btn {
       background: none;
@@ -207,7 +279,7 @@
     .auth-footer-link {
       margin-top: 14px;
       padding-top: 12px;
-      border-top: 1px solid #e5e7eb;
+      border-top: 1px solid #ede8e2;
       text-align: center;
       font-size: .9rem;
     }
@@ -217,13 +289,14 @@
     .pin-wrap input { flex: 1; }
     .pin-toggle { flex: 0 0 auto; white-space: nowrap; }
 
-    /* Cartes d'adresses compactes */
+    /* Cartes d'adresses compactes et chaleureuses */
     .entry {
-      border: 1px solid #e5e7eb;
-      background: #fafafa;
-      border-radius: 12px;
-      padding: 10px 12px;
+      border: 1px solid #ede8e2;
+      background: #fdfcfb;
+      border-radius: 14px;
+      padding: 11px 12px;
       margin-top: 8px;
+      box-shadow: 0 1px 4px rgba(41, 37, 36, 0.03);
     }
     .entry:first-child { margin-top: 0; }
     .entry-head {
@@ -236,6 +309,7 @@
       font-size: .95rem;
       line-height: 1.3;
       flex: 1 1 auto;
+      color: #1c1917;
     }
     .entry-meta {
       margin: 4px 0 0;
@@ -246,7 +320,7 @@
       margin: 5px 0 0;
       font-size: .86rem;
       font-weight: 600;
-      color: #1f2937;
+      color: #292524;
     }
     .entry .n1-box {
       margin-top: 6px;
@@ -263,13 +337,14 @@
       min-height: 40px;
       padding: 6px 8px;
       font-size: .8rem;
-      border-radius: 8px;
+      border-radius: 10px;
+      background: #faf7f2;
     }
 
     .pill {
       font-size: .78rem;
-      border: 1px solid #ddd;
-      background: #fff;
+      border: 1px solid #e7e0d6;
+      background: #ffffff;
       border-radius: 20px;
       padding: 4px 9px;
       white-space: nowrap;
@@ -288,14 +363,14 @@
     .role-admin { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .role-user { background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
     .role-bureau { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
-    .sector-badge { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
+    .sector-badge { background: #f5f2ed; color: #44403c; border: 1px solid #e2dbd2; }
     .net-online { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .net-offline { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
     .queue-badge { font-weight: 700; background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
     .n1-box {
       background: #fffbeb;
       border: 1px solid #fde68a;
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 8px 10px;
       margin-top: 8px;
       font-size: .82rem;
@@ -306,7 +381,7 @@
       min-height: 1.5em;
       margin-top: 12px;
       padding: 10px 12px;
-      border-radius: 10px;
+      border-radius: 12px;
       font-weight: 600;
       overflow-wrap: anywhere;
     }
@@ -324,7 +399,7 @@
       background: #fef2f2;
       color: #991b1b;
       border: 1px solid #fca5a5;
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 11px 13px;
       margin-top: 10px;
       font-weight: 600;
@@ -335,11 +410,12 @@
       flex-direction: column;
       align-items: stretch;
       gap: 10px;
-      background: white;
-      border: 1px solid #ddd;
-      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid #ede8e2;
+      border-radius: 16px;
       padding: 12px 13px;
       margin-top: 10px;
+      box-shadow: 0 2px 8px rgba(41, 37, 36, 0.03);
     }
     .user-badge {
       display: flex;
@@ -370,13 +446,18 @@
       font-size: .88rem;
       font-weight: 700;
       line-height: 1.2;
-      border-radius: 12px;
+      border-radius: 14px;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
     }
-    .tabs button.active { background: #b91c1c; color: white; border-color: #b91c1c; }
+    .tabs button.active {
+      background: linear-gradient(135deg, #b91c1c, #dc2626);
+      color: white;
+      border-color: #b91c1c;
+      box-shadow: 0 2px 8px rgba(185, 28, 28, 0.22);
+    }
 
     #mapView { display: block; width: 100%; max-width: 100%; overflow: hidden; }
     #mapView .panel { width: 100%; max-width: 100%; overflow: hidden; position: relative; }
@@ -387,7 +468,7 @@
       height: 340px;
       max-width: 100%;
       overflow: hidden;
-      border-radius: 12px;
+      border-radius: 14px;
       z-index: 0;
       margin-top: 10px;
     }
@@ -426,7 +507,7 @@
       flex-direction: column;
       align-items: stretch;
       gap: 8px;
-      border-top: 1px solid #e5e7eb;
+      border-top: 1px solid #ede8e2;
       padding: 11px 0;
     }
     .profile-item:first-child { border-top: 0; }
@@ -452,9 +533,9 @@
       line-height: 1.2;
     }
     .admin-subbox {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
+      background: #faf7f2;
+      border: 1px solid #e7e0d6;
+      border-radius: 12px;
       padding: 11px;
       margin-bottom: 12px;
     }
@@ -500,10 +581,11 @@
 
     @media (max-width: 560px) {
       body { padding: 8px; }
+      header { padding: 14px 15px; border-radius: 16px; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-      .stat { padding: 9px 10px; border-radius: 10px; }
+      .stat { padding: 9px 10px; border-radius: 11px; }
       .stat b { font-size: 1.15rem; }
-      .panel { padding: 11px; border-radius: 12px; margin: 8px 0; }
+      .panel { padding: 12px; border-radius: 14px; margin: 8px 0; }
       .row > * { flex: 1 1 100%; }
       #map { height: 290px; }
     }
@@ -514,14 +596,18 @@
     <header>
       <div style="font-size:1.85rem;line-height:1">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
-        </header>
+      <div class="sub">Amicale & tournées · Mode hors-ligne, secteurs, repasses et historique N-1</div>
+    </header>
 
     <!-- ÉCRAN DE CONNEXION -->
     <div id="authView">
       <section class="panel">
-        <h2>Connexion pompier</h2>
+        <h2>Bienvenue · Connexion pompier</h2>
         <p class="muted">
-         • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
+          Comptes initiaux (créés automatiquement dans Firestore si absent) :<br>
+          • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong><br>
+          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong><br>
+          • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
         </p>
 
         <form id="loginForm" novalidate>
@@ -615,45 +701,45 @@
         <section class="panel">
           <h2>Tableau de bord</h2>
 
-          <h3>Session en cours (<span id="sessionUserName">pompier</span>)</h3>
+          <h3><span id="sessionUserName">Bonjour 👋</span> · Votre tournée</h3>
           <div class="grid">
             <div class="stat">
-              <label for="targetQty" style="margin-top:0">Objectif perso</label>
+              <label for="targetQty" style="margin-top:0">🎯 Objectif perso</label>
               <input id="targetQty" type="number" min="0" step="1" placeholder="Ex. 250">
               <p id="targetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
-              <div style="width:100%;height:10px;background:#e5e7eb;border-radius:10px;overflow:hidden">
+              <div style="width:100%;height:10px;background:#e7e0d6;border-radius:10px;overflow:hidden">
                 <div id="targetBar" style="width:0%;height:100%;background:#16a34a;border-radius:10px;transition:width 0.3s"></div>
               </div>
             </div>
 
-            <div class="stat">Adresses enregistrées<b id="total">0</b></div>
-            <div class="stat">Maisons visitées<b id="done">0</b></div>
-            <div class="stat">Progression<b id="progress">0 %</b></div>
-            <div class="stat">Calendriers distribués<b id="qtyTotal">0</b></div>
-            <div class="stat">Dons récoltés<b id="donTotal">0,00 €</b></div>
-            <div class="stat">Absents / à repasser<b id="absent">0</b></div>
-            <div class="stat">Repasses prévues<b id="repassCount">0</b></div>
-            <div class="stat">Paiements (Esp / Chq / CB)<b id="paymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
+            <div class="stat">🏠 Adresses<b id="total">0</b></div>
+            <div class="stat">✅ Maisons visitées<b id="done">0</b></div>
+            <div class="stat">📈 Progression<b id="progress">0 %</b></div>
+            <div class="stat">📅 Calendriers<b id="qtyTotal">0</b></div>
+            <div class="stat">💶 Dons récoltés<b id="donTotal">0,00 €</b></div>
+            <div class="stat">🚪 Absents<b id="absent">0</b></div>
+            <div class="stat">🔁 Repasses<b id="repassCount">0</b></div>
+            <div class="stat">💳 Paiements (Esp / Chq / CB)<b id="paymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
           </div>
 
           <div class="global-view" id="adminGlobalCounterBox">
-            <h3>Compteur global (tous profils synchronisés)</h3>
+            <h3>Compteur global (toute l'amicale)</h3>
             <div class="grid">
               <div class="stat global">
-                <label for="globalTargetQty" style="margin-top:0">Objectif global</label>
+                <label for="globalTargetQty" style="margin-top:0">🎯 Objectif global</label>
                 <input id="globalTargetQty" type="number" min="0" step="1" placeholder="Ex. 1000">
                 <p id="globalTargetProgress" class="muted" style="margin:6px 0">0 / 0 (0 %)</p>
-                <div style="width:100%;height:10px;background:#fee2e2;border-radius:10px;overflow:hidden">
+                <div style="width:100%;height:10px;background:#fed7aa;border-radius:10px;overflow:hidden">
                   <div id="globalTargetBar" style="width:0%;height:100%;background:#b91c1c;border-radius:10px;transition:width 0.3s"></div>
                 </div>
               </div>
 
-              <div class="stat global">Total calendriers distribués<b id="globalQtyTotal">0</b></div>
-              <div class="stat global">Total dons récoltés<b id="globalDonTotal">0,00 €</b></div>
-              <div class="stat global">Total adresses enregistrées<b id="globalTotal">0</b></div>
-              <div class="stat global">Total maisons visitées<b id="globalDone">0</b></div>
-              <div class="stat global">Total absents / à repasser<b id="globalAbsent">0</b></div>
-              <div class="stat global">Paiements globaux (Esp / Chq / CB)<b id="globalPaymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
+              <div class="stat global">📅 Total calendriers<b id="globalQtyTotal">0</b></div>
+              <div class="stat global">💶 Total dons récoltés<b id="globalDonTotal">0,00 €</b></div>
+              <div class="stat global">🏠 Total adresses<b id="globalTotal">0</b></div>
+              <div class="stat global">✅ Total visitées<b id="globalDone">0</b></div>
+              <div class="stat global">🚪 Total absents<b id="globalAbsent">0</b></div>
+              <div class="stat global">💳 Paiements globaux (Esp / Chq / CB)<b id="globalPaymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
             </div>
 
             <div id="globalBreakdown" class="breakdown"></div>
@@ -769,12 +855,13 @@
                 <input id="don" type="number" min="0" step="0.01" value="0">
               </div>
               <div>
-                <label for="paymentMethod">Moyen de paiement</label>
-                <select id="paymentMethod">
-                  <option value="cash">Espèces</option>
-                  <option value="check">Chèque</option>
-                  <option value="card">CB</option>
-                </select>
+                <label>Moyen de paiement</label>
+                <input id="paymentMethod" type="hidden" value="cash">
+                <div class="pay-btn-group" id="paymentButtons" role="group" aria-label="Moyen de paiement">
+                  <button type="button" class="pay-btn active" data-payment="cash" aria-pressed="true">💵 Espèces</button>
+                  <button type="button" class="pay-btn" data-payment="check" aria-pressed="false">🧾 Chèque</button>
+                  <button type="button" class="pay-btn" data-payment="card" aria-pressed="false">💳 CB</button>
+                </div>
               </div>
             </div>
 
@@ -1222,6 +1309,16 @@
         btn.setAttribute('aria-pressed', String(active));
       });
       syncRepassFieldsVisibility();
+    }
+
+    function setPaymentValue(payVal) {
+      const valid = ['cash', 'check', 'card'].includes(payVal) ? payVal : 'cash';
+      $('paymentMethod').value = valid;
+      document.querySelectorAll('#paymentButtons .pay-btn').forEach(btn => {
+        const active = btn.dataset.payment === valid;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
     }
 
     function setActiveTab(tabName) {
@@ -2020,7 +2117,9 @@
         ? `${user.id} · mat. ${user.matricule}`
         : user.id;
       $('currentUserLabel').textContent = `${user.name} (${idDisplay})`;
-      $('sessionUserName').textContent = user.name;
+      const hour = new Date().getHours();
+      const greeting = hour >= 18 ? 'Bonsoir' : 'Bonjour';
+      $('sessionUserName').textContent = `${greeting} ${user.name} 👋`;
       applyRolePermissions();
       await syncAllCloudData();
       resetForm();
@@ -2301,7 +2400,7 @@
       $('date').value = today();
       $('qty').value = 0;
       $('don').value = 0;
-      $('paymentMethod').value = 'cash';
+      setPaymentValue('cash');
       setStatusValue('todo');
       $('formTitle').textContent = 'Ajouter une adresse';
       $('submitBtn').textContent = "Ajouter l'adresse";
@@ -2353,6 +2452,12 @@
       const btn = e.target.closest('button[data-status]');
       if (!btn) return;
       setStatusValue(btn.dataset.status);
+    });
+
+    $('paymentButtons').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-payment]');
+      if (!btn) return;
+      setPaymentValue(btn.dataset.payment);
     });
 
     $('quickDonationBar').addEventListener('click', e => {
@@ -2714,7 +2819,7 @@
         $('signupView').classList.add('hidden');
         $('mainApp').classList.remove('hidden');
         sayAuth('', 'ok');
-        say('Connecté et synchronisé.');
+        say(`Bienvenue ${userMatch.name} ! Bonne tournée 🚒`);
       } catch (err) {
         sayAuth(`Erreur connexion : ${err.message}`, 'error');
       } finally {
@@ -3032,8 +3137,8 @@
         render();
 
         say(synced
-          ? 'Adresse enregistrée et synchronisée.'
-          : `Adresse enregistrée en local (${pendingQueue.length} opération(s) en file d’attente).`);
+          ? 'Fiche enregistrée et synchronisée. Belle tournée ! 🚒'
+          : `Fiche enregistrée en local (${pendingQueue.length} opération(s) en file d’attente).`);
       } catch (err) {
         say('Erreur enregistrement : ' + (err?.message || err));
       } finally {
@@ -3065,7 +3170,7 @@
           $('repassSlot').value = x.repassSlot || '';
           $('qty').value = x.qty;
           $('don').value = x.don;
-          $('paymentMethod').value = x.paymentMethod || 'cash';
+          setPaymentValue(x.paymentMethod || 'cash');
           $('notes').value = x.notes;
           $('formTitle').textContent = 'Modifier une adresse';
           $('submitBtn').textContent = 'Enregistrer les modifications';
@@ -3082,7 +3187,7 @@
           }
           saveLocalSnapshot();
           const synced = await upsertRecordInCloud(x);
-          say(synced ? 'Statut synchronisé.' : 'Statut enregistré hors-ligne (en file d’attente).');
+          say(synced ? 'Statut synchronisé !' : 'Statut enregistré hors-ligne (en file d’attente).');
           render();
         } else if (b.dataset.action === 'delete') {
           if (!isAdmin()) {
