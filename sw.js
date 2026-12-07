@@ -1,76 +1,70 @@
 const CACHE_NAME = 'calendriers-pompiers-v2';
-const ENTRY_HTML = './index_test.html'; // Remplace par './index_test.html' si ton fichier s'appelle ainsi
 
-const ASSETS_TO_CACHE = [
+const CORE_ASSETS = [
   './',
-  ENTRY_HTML,
+  './index.html',
   './manifest.json',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE))
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(CORE_ASSETS))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    )
+    caches.keys()
+      .then(keys => Promise.all(
+        keys
+          .filter(key => key !== CACHE_NAME)
+          .map(key => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
+function isCoreStaticRequest(request, url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return (
+    request.mode === 'navigate' ||
+    path.endsWith('/') ||
+    path.endsWith('/index.html') ||
+    path.endsWith('/manifest.json') ||
+    path.endsWith('/icon-192.png') ||
+    path.endsWith('/icon-512.png')
+  );
+}
+
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
+  const { request } = event;
+  if (request.method !== 'GET') return;
 
-  // Ne pas intercepter Firebase / API d'adresses / tuiles carto
-  if (
-    url.hostname.includes('firestore.googleapis.com') ||
-    url.hostname.includes('googleapis.com') ||
-    url.hostname.includes('data.gouv.fr') ||
-    url.hostname.includes('geopf.fr') ||
-    url.hostname.includes('openstreetmap.org')
-  ) {
-    return;
-  }
+  const url = new URL(request.url);
 
-  // Navigation de page : réseau d'abord, repli sur le cache HTML hors ligne
-  if (event.request.mode === 'navigate') {
+  // Ressources locales essentielles : réseau d'abord, repli sur le cache hors-ligne
+  if (isCoreStaticRequest(request, url)) {
     event.respondWith(
-      fetch(event.request)
+      fetch(request)
         .then(response => {
-          if (response && response.ok) {
+          if (response && response.status === 200) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
           }
           return response;
         })
-        .catch(() =>
-          caches.match(event.request).then(cached => cached || caches.match(ENTRY_HTML))
-        )
+        .catch(() => caches.match(request).then(cached => cached || caches.match('./index.html')))
     );
     return;
   }
 
-  // Autres ressources (CSS, JS, manifest, CDN) : cache d'abord puis réseau
+  // Autres requêtes (Firestore, API adresse/IGN, tuiles Leaflet) : réseau avec repli cache si présent
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then(response => {
-          if (response && response.ok && (response.type === 'basic' || response.type === 'cors')) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => caches.match(ENTRY_HTML));
-    })
+    fetch(request).catch(() => caches.match(request))
   );
 });
