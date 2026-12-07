@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#b91c1c">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <title>Suivi de tournée des calendriers</title>
   <style>
@@ -23,19 +23,19 @@
       max-width: 100vw;
       overflow-x: hidden;
     }
-    body { padding: 16px; }
+    body { padding: 12px; }
     .app { max-width: 900px; margin: auto; width: 100%; min-width: 0; }
-    h1 { font-size: 1.45rem; margin: .2rem 0; line-height: 1.25; }
+    h1 { font-size: 1.4rem; margin: .2rem 0; line-height: 1.25; }
     h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.3; }
     h3 { font-size: 1rem; margin: 14px 0 8px; line-height: 1.3; }
     p, .sub, .muted { overflow-wrap: anywhere; }
-    .sub, .muted { color: #626b75; font-size: .88rem; line-height: 1.4; }
+    .sub, .muted { color: #626b75; font-size: .86rem; line-height: 1.4; }
     .panel {
       background: white;
       border: 1px solid #ddd;
       border-radius: 14px;
-      padding: 15px;
-      margin: 12px 0;
+      padding: 14px;
+      margin: 10px 0;
       width: 100%;
       max-width: 100%;
       overflow: hidden;
@@ -43,17 +43,17 @@
     .grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      gap: 9px;
     }
     .stat {
       background: #f2f3f5;
       border-radius: 10px;
-      padding: 11px;
+      padding: 10px 11px;
       min-width: 0;
       overflow-wrap: anywhere;
     }
     .stat.global { background: #fef2f2; border: 1px solid #fecaca; }
-    .stat b { display: block; font-size: 1.35rem; margin-top: 4px; line-height: 1.2; }
+    .stat b { display: block; font-size: 1.3rem; margin-top: 4px; line-height: 1.2; }
     .breakdown {
       margin-top: 12px;
       padding-top: 10px;
@@ -66,7 +66,7 @@
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 999px;
-      padding: 5px 10px;
+      padding: 6px 11px;
       font-size: .82rem;
       max-width: 100%;
       overflow-wrap: anywhere;
@@ -74,14 +74,14 @@
     .sector-summary-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 9px;
       margin-top: 10px;
     }
     .sector-card {
       border: 1px solid #e5e7eb;
       background: #fafafa;
-      border-radius: 10px;
-      padding: 11px;
+      border-radius: 12px;
+      padding: 10px 12px;
       min-width: 0;
     }
     .sector-card-head {
@@ -93,26 +93,37 @@
       flex-wrap: wrap;
     }
     .sector-metrics {
-      font-size: .86rem;
+      font-size: .85rem;
       color: #374151;
-      line-height: 1.45;
+      line-height: 1.4;
       overflow-wrap: anywhere;
     }
-    label { display: block; font-size: .85rem; font-weight: 600; margin: 9px 0 5px; }
+    label { display: block; font-size: .86rem; font-weight: 600; margin: 10px 0 5px; }
     input, select, textarea {
       width: 100%;
       max-width: 100%;
-      padding: 10px 11px;
+      min-height: 44px;
+      padding: 10px 12px;
       border: 1px solid #c8cdd2;
-      border-radius: 8px;
+      border-radius: 10px;
       font: inherit;
+      font-size: 16px;
       background: white;
     }
     input[readonly] { background: #f3f4f6; color: #4b5563; cursor: not-allowed; }
+    button,
+    .status-btn,
+    .quick-btn,
+    .pin-toggle,
+    .list-heading-actions button,
+    .topbar-actions button {
+      min-height: 44px;
+      touch-action: manipulation;
+    }
     button {
       border: 1px solid #c8cdd2;
-      border-radius: 8px;
-      padding: 10px 12px;
+      border-radius: 10px;
+      padding: 10px 13px;
       background: #fff;
       font-weight: 600;
       cursor: pointer;
@@ -129,8 +140,9 @@
       margin-top: 4px;
     }
     .status-btn {
-      padding: 9px 7px;
-      font-size: .82rem;
+      min-height: 46px;
+      padding: 9px 8px;
+      font-size: .84rem;
       border-radius: 10px;
       border: 1px solid #cbd5e1;
       background: #f8fafc;
@@ -167,12 +179,12 @@
     .quick-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
+      gap: 7px;
+      margin-top: 9px;
     }
     .quick-btn {
-      padding: 6px 10px;
-      font-size: .82rem;
+      padding: 8px 12px;
+      font-size: .84rem;
       border-radius: 999px;
       background: #f8fafc;
       border: 1px solid #cbd5e1;
@@ -186,7 +198,7 @@
     .link-btn {
       background: none;
       border: 0;
-      padding: 4px 0;
+      padding: 6px 4px;
       color: #b91c1c;
       font-weight: 600;
       text-decoration: underline;
@@ -204,21 +216,70 @@
     .pin-wrap { display: flex; gap: 8px; align-items: center; }
     .pin-wrap input { flex: 1; }
     .pin-toggle { flex: 0 0 auto; white-space: nowrap; }
-    .entry { border-top: 1px solid #e4e6e8; padding: 12px 0; }
-    .entry:first-child { border: 0; }
+
+    /* Cartes d'adresses compactes */
+    .entry {
+      border: 1px solid #e5e7eb;
+      background: #fafafa;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-top: 8px;
+    }
+    .entry:first-child { margin-top: 0; }
+    .entry-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .entry-title {
+      font-size: .95rem;
+      line-height: 1.3;
+      flex: 1 1 auto;
+    }
+    .entry-meta {
+      margin: 4px 0 0;
+      font-size: .8rem;
+      line-height: 1.35;
+    }
+    .entry-summary {
+      margin: 5px 0 0;
+      font-size: .86rem;
+      font-weight: 600;
+      color: #1f2937;
+    }
+    .entry .n1-box {
+      margin-top: 6px;
+      padding: 6px 8px;
+      font-size: .78rem;
+    }
+    .entry .actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .entry .actions button {
+      min-height: 40px;
+      padding: 6px 8px;
+      font-size: .8rem;
+      border-radius: 8px;
+    }
+
     .pill {
       font-size: .78rem;
       border: 1px solid #ddd;
+      background: #fff;
       border-radius: 20px;
-      padding: 3px 8px;
+      padding: 4px 9px;
       white-space: nowrap;
       flex: 0 0 auto;
     }
     .role-badge, .sector-badge, .net-badge, .queue-badge {
       display: inline-block;
-      font-size: .75rem;
+      font-size: .76rem;
       font-weight: 600;
-      padding: 2px 8px;
+      padding: 3px 9px;
       border-radius: 999px;
       max-width: 100%;
       overflow-wrap: anywhere;
@@ -237,17 +298,15 @@
       border-radius: 8px;
       padding: 8px 10px;
       margin-top: 8px;
-      font-size: .84rem;
+      font-size: .82rem;
       color: #78350f;
       overflow-wrap: anywhere;
     }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
-    .actions button { font-size: .8rem; padding: 7px 9px; }
     #message, #authMessage, #signupMessage {
       min-height: 1.5em;
       margin-top: 12px;
       padding: 10px 12px;
-      border-radius: 8px;
+      border-radius: 10px;
       font-weight: 600;
       overflow-wrap: anywhere;
     }
@@ -298,16 +357,23 @@
       width: 100%;
     }
 
+    /* Onglets tactiles confortables */
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 6px;
+      gap: 8px;
       margin: 12px 0;
     }
     .tabs button {
-      padding: 10px 6px;
-      font-size: .84rem;
+      min-height: 46px;
+      padding: 10px 8px;
+      font-size: .88rem;
+      font-weight: 700;
       line-height: 1.2;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       text-align: center;
     }
     .tabs button.active { background: #b91c1c; color: white; border-color: #b91c1c; }
@@ -348,8 +414,9 @@
       width: 100%;
     }
     .list-heading-actions button {
+      min-height: 44px;
       padding: 9px 8px;
-      font-size: .82rem;
+      font-size: .84rem;
       line-height: 1.2;
       text-align: center;
     }
@@ -373,13 +440,14 @@
     .profile-controls {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
+      gap: 7px;
       width: 100%;
     }
     .profile-controls select,
     .profile-controls button {
       width: 100%;
-      font-size: .8rem;
+      min-height: 44px;
+      font-size: .82rem;
       padding: 8px 8px;
       line-height: 1.2;
     }
@@ -431,11 +499,11 @@
     }
 
     @media (max-width: 560px) {
-      body { padding: 10px; }
-      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .stat { padding: 10px; }
-      .stat b { font-size: 1.2rem; }
-      .panel { padding: 12px; border-radius: 12px; margin: 10px 0; }
+      body { padding: 8px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+      .stat { padding: 9px 10px; border-radius: 10px; }
+      .stat b { font-size: 1.15rem; }
+      .panel { padding: 11px; border-radius: 12px; margin: 8px 0; }
       .row > * { flex: 1 1 100%; }
       #map { height: 290px; }
     }
@@ -444,8 +512,9 @@
 <body>
   <div class="app">
     <header>
-      <div style="font-size:1.85rem;line-height:1">🚒 🗓️</div>
+      <div style="font-size:1.85rem;line-height:1">🚒</div>
       <h1>Suivi des calendriers des pompiers</h1>
+      <div class="sub">Synchronisation cloud Firebase · PWA hors-ligne, secteurs, repasses et historique N-1</div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION -->
@@ -453,7 +522,10 @@
       <section class="panel">
         <h2>Connexion pompier</h2>
         <p class="muted">
-          Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
+          Comptes initiaux (créés automatiquement dans Firestore si absent) :<br>
+          • <strong>Admin</strong> : identifiant <strong>admin</strong> / PIN <strong>9999</strong><br>
+          • <strong>Utilisateur normal</strong> : identifiant <strong>pompier1</strong> / PIN <strong>1234</strong> ou <strong>pompier2</strong> / PIN <strong>5678</strong><br>
+          • Déconnexion automatique après <strong>15 minutes</strong> d'inactivité (alerte à 14 minutes).
         </p>
 
         <form id="loginForm" novalidate>
@@ -568,7 +640,6 @@
             <div class="stat">Paiements (Esp / Chq / CB)<b id="paymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
           </div>
 
-          <!-- COMPTEUR GLOBAL RÉSERVÉ ADMIN / BUREAU AMICALE -->
           <div class="global-view" id="adminGlobalCounterBox">
             <h3>Compteur global (tous profils synchronisés)</h3>
             <div class="grid">
@@ -592,14 +663,12 @@
             <div id="globalBreakdown" class="breakdown"></div>
           </div>
 
-          <!-- RÉCAPITULATIF PAR POMPIER RÉSERVÉ ADMIN / BUREAU AMICALE -->
           <div class="global-view" id="adminPompierSummaryBox">
             <h3>Récapitulatif détaillé par pompier</h3>
             <p class="muted">Compare l'activité, les calendriers distribués, les dons et les modes de paiement de chaque profil.</p>
             <div id="pompierSummary" class="sector-summary-list"></div>
           </div>
 
-          <!-- RÉCAPITULATIF PAR SECTEUR RÉSERVÉ ADMIN / BUREAU AMICALE -->
           <div class="global-view" id="adminSectorSummaryBox">
             <h3>Récapitulatif global par secteur (tous pompiers)</h3>
             <p class="muted">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
@@ -610,7 +679,6 @@
 
       <!-- ONGLET 2 : GESTION DES ADRESSES -->
       <div id="homeView" class="hidden">
-        <!-- GESTION DES SECTEURS & PRÉCHARGEMENT ADRESSE (BAN) -->
         <section class="panel admin-only" id="adminSectorsPanel">
           <h2>Secteurs de tournées & préchargement des adresses</h2>
           <p class="muted">Ajoutez un secteur ou préchargez des adresses (max. 25) en un clic depuis la Base Adresse Nationale.</p>
@@ -774,7 +842,6 @@
           </div>
         </section>
 
-        <!-- MODIFIER MON CODE PIN -->
         <section class="panel" id="changePinPanel">
           <h2>Modifier mon code PIN</h2>
           <p class="muted">Changez votre code PIN personnel (4 caractères minimum).</p>
@@ -799,7 +866,6 @@
           </form>
         </section>
 
-        <!-- SECTION RÉSERVÉE AUX ADMIN : GESTION DES PROFILS, RÔLES ET SECTEURS -->
         <section class="panel admin-only" id="adminProfilesPanel">
           <h2>Administration des profils et droits</h2>
           <p class="muted">Réservé au rôle <strong>Admin</strong> : créez des secteurs de tournées, créez des profils et attribuez leur rôle et leur secteur par défaut.</p>
@@ -2200,31 +2266,30 @@
       $('list').innerHTML = rows.map(x => {
         const pm = paymentLabels[x.paymentMethod] || 'Espèces';
         const repassText = hasRepass(x)
-          ? ` · 🔁 Repasse : ${esc(x.repassDate || '—')} ${esc(x.repassSlot || '')}`
+          ? ` · 🔁 ${esc(x.repassDate || '—')} ${esc(x.repassSlot || '')}`
           : '';
         const distM = proximitySortActive && proximityOrigin ? getRecordDistanceMeters(x) : Infinity;
-        const distText = Number.isFinite(distM) ? ` · 📏 ~${esc(formatDistance(distM))}` : '';
+        const distText = Number.isFinite(distM) ? ` · ~${esc(formatDistance(distM))}` : '';
         const n1Match = findHistoryN1Match(x.addr);
         return `
         <article class="entry">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <strong style="flex:1 1 200px">${esc(x.addr)}${x.unitLabel ? ` <span class="sector-badge">🏢 ${esc(x.unitLabel)}</span>` : ''}</strong>
+          <div class="entry-head">
+            <strong class="entry-title">${esc(x.addr)}${x.unitLabel ? ` <span class="sector-badge">🏢 ${esc(x.unitLabel)}</span>` : ''}</strong>
             <span class="pill">${esc(labels[x.status])}</span>
           </div>
-          <p class="muted">
-            ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || 'Date non renseignée')} ${x.pompierNom ? '· 🚒 ' + esc(x.pompierNom) : ''} ${x.lat ? '· GPS' : ''}${distText}${repassText}
+          <p class="muted entry-meta">
+            ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || '—')}${x.pompierNom ? ' · ' + esc(x.pompierNom) : ''}${x.lat ? ' · GPS' : ''}${distText}${repassText}
           </p>
-          <p class="muted">
-            ${Number(x.qty || 0)} calendrier(s) · ${money(x.don)} (${esc(pm)})
+          <p class="entry-summary">
+            ${Number(x.qty || 0)} cal. · ${money(x.don)} (${esc(pm)})${x.notes ? ` · <span class="muted" style="font-weight:400">${esc(x.notes)}</span>` : ''}
           </p>
-          ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
           ${n1Match ? `<div class="n1-box">N-1 : ${esc(labels[n1Match.status] || n1Match.status || '—')} · ${Number(n1Match.qty || 0)} cal. · ${money(n1Match.don)}${n1Match.notes ? ` · ${esc(n1Match.notes)}` : ''}</div>` : ''}
           ${canEditRecord(x) ? `<div class="actions">
             <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
             <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
             <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
             ${isAdmin() ? `<button type="button" data-action="delete" data-id="${esc(x.id)}">Supprimer</button>` : ''}
-          </div>` : '<p class="muted">Consultation seule · fiche d’un autre pompier</p>'}
+          </div>` : '<p class="muted entry-meta">Consultation seule</p>'}
         </article>
       `;
       }).join('');
@@ -3316,4 +3381,3 @@
   </script>
 </body>
 </html>
-
