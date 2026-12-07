@@ -1,3 +1,12 @@
+J'ai intégré le tracé de zones en polygone sur la carte Leaflet, la persistance dans la collection Firestore sectorZones, le cache hors-ligne et la vérification d'appartenance (isPointInPolygon / detectSectorFromCoords) directement dans votre index.html.
+Ce qui a été ajouté dans votre fichier
+ * Contrôles de tracé réservés à l'Admin dans #mapView : sélection du secteur cible, bouton Tracer une zone, Valider la zone (à partir de 3 points), Annuler et Supprimer la zone du secteur sélectionné.
+ * Affichage et vérification de zone :
+   * Les zones enregistrées sont dessinées sur la carte (sectorZoneLayer) et incluses dans le cache local (OFFLINE_CACHE_KEY).
+   * detectSectorFromCoords(lat, lon) détecte la zone d'une position GPS ou d'une adresse géocodée (et pré-remplit le secteur en mode Admin si vide).
+   * Lors de l'enregistrement ou de l'affichage d'une fiche géolocalisée, si detectSectorFromCoords(lat, lon) trouve une zone différente de item.sector, un avertissement d'écart de zone est affiché.
+> Règle Firestore à prévoir : pensez à ajouter dans firestore.rules une règle pour sectorZones/{zoneId} autorisant allow read: if isSignedIn(); et allow write: if isAdmin();.
+> 
 <!doctype html>
 <html lang="fr">
 <head>
@@ -289,6 +298,15 @@
       color: #78350f;
       overflow-wrap: anywhere;
     }
+    .zone-warn-box {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: .82rem;
+      color: #991b1b;
+      overflow-wrap: anywhere;
+    }
     #message, #authMessage, #signupMessage {
       min-height: 1.5em;
       margin-top: 12px;
@@ -383,6 +401,7 @@
       z-index: 0;
       margin-top: 10px;
     }
+    #map.drawing-zone { cursor: crosshair; }
     .leaflet-container { width: 100%; max-width: 100%; height: 100%; }
     .map-legend {
       display: flex;
@@ -992,6 +1011,28 @@
             </div>
           </div>
 
+          <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
+            <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
+            <div class="row" style="align-items:flex-end">
+              <div>
+                <select id="zoneSectorSelect" aria-label="Secteur de la zone à tracer"></select>
+              </div>
+              <div>
+                <button type="button" id="startDrawZoneBtn">✏️ Tracer une zone</button>
+              </div>
+              <div>
+                <button type="button" class="primary hidden" id="finishDrawZoneBtn">✓ Valider la zone</button>
+              </div>
+              <div>
+                <button type="button" class="hidden" id="cancelDrawZoneBtn">Annuler</button>
+              </div>
+              <div>
+                <button type="button" id="deleteZoneBtn">🗑️ Supprimer zone</button>
+              </div>
+            </div>
+            <p class="muted" id="zoneDrawStatus" style="margin:6px 0 0">Cliquez sur « Tracer une zone » puis cliquez sur la carte pour poser des sommets (3 minimum).</p>
+          </div>
+
           <p id="mapStats" class="muted"></p>
           <div id="map"></div>
 
@@ -1000,6 +1041,7 @@
             <span>🟠 À faire</span>
             <span>🔴 Absent</span>
             <span>⚫ Refus</span>
+            <span>🔷 Zone de secteur</span>
           </div>
         </section>
       </div>
@@ -1094,6 +1136,7 @@
 
     let users = [];
     let sectors = [];
+    let sectorZones = []; // [{ id, sectorName, points: [[lat, lon], ...] }]
     let historyN1Records = [];
     let historyN1Meta = null;
     let pendingQueue = [];
@@ -1113,6 +1156,10 @@
 
     let map = null;
     let mapMarkers = null;
+    let sectorZoneLayer = null;
+    let draftMarkers = null;
+    let isDrawingZone = false;
+    let draftPoints = [];
 
     const isAdmin = () => !!currentUser && currentUser.role === 'admin';
     const isBureauAmicale = user => !!user && user.bureauAmicale === true;
@@ -1334,6 +1381,105 @@
       return distanceMeters(proximityOrigin.lat, proximityOrigin.lon, lat, lon);
     }
 
+    // --- VÉRIFICATION DES ZONES POLYGONALES ---
+    function isPointInPolygon(lat, lon, polygonPoints) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Array.isArray(polygonPoints) || polygonPoints.length < 3) {
+        return false;
+      }
+      let inside = false;
+      for (let i = 0, j = polygonPoints.length - 1; i < polygonPoints.length; j = i++) {
+        const xi = Number(polygonPoints[i][0]);
+        const yi = Number(polygonPoints[i][1]);
+        const xj = Number(polygonPoints[j][0]);
+        const yj = Number(polygonPoints[j][1]);
+
+        const intersect = ((yi > lon) !== (yj > lon)) &&
+          (lat < ((xj - xi) * (lon - yi)) / ((yj - yi) || 1e-12) + xi);
+
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function detectSectorFromCoords(lat, lon) {
+      const nLat = Number(lat);
+      const nLon = Number(lon);
+      if (!Number.isFinite(nLat) || !Number.isFinite(nLon) || (nLat === 0 && nLon === 0)) return '';
+      for (const zone of sectorZones) {
+        if (isPointInPolygon(nLat, nLon, zone.points)) {
+          return zone.sectorName;
+        }
+      }
+      return '';
+    }
+
+    function getZoneMismatchMessage(record) {
+      const detected = detectSectorFromCoords(record.lat, record.lon);
+      if (!detected) return '';
+      const currentSec = String(record.sector || '').trim();
+      if (!currentSec || currentSec.toLocaleLowerCase('fr') !== detected.toLocaleLowerCase('fr')) {
+        return `Coordonnées situées dans la zone « ${detected} »${currentSec ? ` (fiche en « ${currentSec} »)` : ''}.`;
+      }
+      return '';
+    }
+
+    function ensureZoneLayers() {
+      if (!map) return;
+      if (!sectorZoneLayer) sectorZoneLayer = L.featureGroup().addTo(map);
+      if (!draftMarkers) draftMarkers = L.featureGroup().addTo(map);
+    }
+
+    function renderSectorZones() {
+      ensureZoneLayers();
+      if (!sectorZoneLayer) return;
+      sectorZoneLayer.clearLayers();
+
+      const palette = ['#b91c1c', '#1d4ed8', '#047857', '#b45309', '#6d28d9'];
+      sectorZones.forEach((z, idx) => {
+        if (!Array.isArray(z.points) || z.points.length < 3) return;
+        const color = palette[idx % palette.length];
+        const poly = L.polygon(z.points, {
+          color,
+          fillColor: color,
+          fillOpacity: 0.14,
+          weight: 2.5
+        });
+        poly.bindPopup(`<strong>Zone : ${esc(z.sectorName)}</strong><br>${z.points.length} sommets`);
+        poly.addTo(sectorZoneLayer);
+      });
+    }
+
+    function renderDraftZone() {
+      ensureZoneLayers();
+      if (!draftMarkers) return;
+      draftMarkers.clearLayers();
+
+      draftPoints.forEach(([lat, lon], i) => {
+        L.circleMarker([lat, lon], {
+          radius: 5,
+          color: '#b91c1c',
+          fillColor: '#ffffff',
+          fillOpacity: 1,
+          weight: 2
+        }).bindTooltip(`Point ${i + 1}`).addTo(draftMarkers);
+      });
+
+      if (draftPoints.length >= 2) {
+        L.polyline(draftPoints, { color: '#b91c1c', dashArray: '5,5', weight: 2 }).addTo(draftMarkers);
+      }
+    }
+
+    function resetZoneDraftState(statusMsg = '') {
+      isDrawingZone = false;
+      draftPoints = [];
+      $('map')?.classList.remove('drawing-zone');
+      $('startDrawZoneBtn')?.classList.remove('hidden');
+      $('finishDrawZoneBtn')?.classList.add('hidden');
+      $('cancelDrawZoneBtn')?.classList.add('hidden');
+      if (draftMarkers) draftMarkers.clearLayers();
+      if (statusMsg && $('zoneDrawStatus')) $('zoneDrawStatus').textContent = statusMsg;
+    }
+
     function updateNetworkBadge() {
       const online = navigator.onLine !== false;
       const badge = $('networkStatusBadge');
@@ -1367,6 +1513,7 @@
         localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify({
           users,
           sectors,
+          sectorZones,
           historyN1Records,
           historyN1Meta,
           allCloudRecords,
@@ -1383,6 +1530,7 @@
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.users) && parsed.users.length) users = parsed.users;
         if (Array.isArray(parsed.sectors) && parsed.sectors.length) sectors = parsed.sectors;
+        if (Array.isArray(parsed.sectorZones)) sectorZones = parsed.sectorZones;
         if (Array.isArray(parsed.historyN1Records)) historyN1Records = parsed.historyN1Records;
         if (parsed.historyN1Meta) historyN1Meta = parsed.historyN1Meta;
         if (Array.isArray(parsed.allCloudRecords)) allCloudRecords = parsed.allCloudRecords;
@@ -1572,6 +1720,15 @@
           attribution: '&copy; OpenStreetMap'
         }).addTo(map);
         mapMarkers = L.featureGroup().addTo(map);
+        ensureZoneLayers();
+
+        map.on('click', e => {
+          if (!isDrawingZone || !isAdmin()) return;
+          draftPoints.push([Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))]);
+          renderDraftZone();
+          $('zoneDrawStatus').textContent =
+            `${draftPoints.length} point(s) posé(s). ${draftPoints.length >= 3 ? 'Cliquez sur « Valider la zone » pour enregistrer.' : `Ajoutez encore ${3 - draftPoints.length} point(s).`}`;
+        });
       } catch (e) {
         console.warn('Carte non initialisée :', e);
       }
@@ -1808,6 +1965,25 @@
       }
     }
 
+    async function loadSectorZonesFromCloud() {
+      try {
+        const snap = await getDocs(collection(db, 'sectorZones'));
+        const list = [];
+        snap.forEach(d => {
+          const z = d.data() || {};
+          const sectorName = String(z.sectorName || '').trim();
+          const pts = Array.isArray(z.points)
+            ? z.points.map(p => [Number(p.lat ?? p[0]), Number(p.lon ?? p[1])]).filter(([la, lo]) => Number.isFinite(la) && Number.isFinite(lo))
+            : [];
+          if (sectorName && pts.length >= 3) {
+            list.push({ id: d.id, sectorName, points: pts });
+          }
+        });
+        sectorZones = list;
+        saveLocalSnapshot();
+      } catch (_) {}
+    }
+
     async function loadHistoryN1FromCloud() {
       try {
         const snap = await getDocs(collection(db, 'history_n1'));
@@ -1845,6 +2021,7 @@
       }
       await loadUsersFromCloud();
       await loadSectorsFromCloud();
+      await loadSectorZonesFromCloud();
       await loadHistoryN1FromCloud();
 
       const updatedSelf = users.find(u => u.id === currentUser.id);
@@ -1915,6 +2092,10 @@
       document.querySelectorAll('.global-view').forEach(el => {
         el.classList.toggle('hidden', !canViewGlobal());
       });
+
+      if (!admin && isDrawingZone) {
+        resetZoneDraftState();
+      }
 
       $('restrictedInfo').classList.toggle('hidden', admin || isBureauAmicale(currentUser));
       $('globalTargetQty').readOnly = !admin;
@@ -2077,6 +2258,7 @@
     function syncSectorControls(sectorStats) {
       const knownNames = Array.from(new Set([
         ...sectors,
+        ...sectorZones.map(z => z.sectorName).filter(Boolean),
         ...users.map(u => u.sector).filter(Boolean),
         ...sectorStats.map(s => s.name).filter(n => n !== 'Sans secteur')
       ])).sort((a, b) => a.localeCompare(b, 'fr'));
@@ -2088,6 +2270,14 @@
       $('sectorsChips').innerHTML = sectors.length
         ? sectors.map(name => `<span class="breakdown-chip">📍 <strong>${esc(name)}</strong></span>`).join('')
         : '<span class="muted">Aucun secteur enregistré.</span>';
+
+      const prevZoneSec = $('zoneSectorSelect').value;
+      $('zoneSectorSelect').innerHTML = knownNames.length
+        ? knownNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('')
+        : '<option value="">Aucun secteur</option>';
+      if (Array.from($('zoneSectorSelect').options).some(o => o.value === prevZoneSec)) {
+        $('zoneSectorSelect').value = prevZoneSec;
+      }
 
       const prevNewUserSector = $('newUserSector').value;
       $('newUserSector').innerHTML = [
@@ -2121,6 +2311,7 @@
 
     function resetUiToLogin(reason = '') {
       stopInactivityWatcher();
+      resetZoneDraftState();
       currentUser = null;
       records = [];
       allCloudRecords = [];
@@ -2198,6 +2389,7 @@
       initMapIfNeeded();
       if (!map || !mapMarkers) return;
 
+      renderSectorZones();
       mapMarkers.clearLayers();
       const filter = $('mapFilter').value;
       const sectorFilter = canViewGlobal() ? $('mapSectorFilter').value : 'all';
@@ -2232,13 +2424,15 @@
         popup.appendChild(title);
 
         const pm = paymentLabels[record.paymentMethod] || 'Espèces';
+        const zoneWarn = getZoneMismatchMessage(record);
         const details = document.createElement('p');
         details.textContent =
           'Statut : ' + (labels[record.status] || 'Inconnu') +
           '\nCalendriers : ' + Number(record.qty || 0) +
           '\nDon : ' + money(record.don) + ' (' + pm + ')' +
           (hasRepass(record) ? `\nRepasse : ${record.repassDate || ''} ${record.repassSlot || ''}`.trim() : '') +
-          (record.pompierNom ? '\nPompier : ' + record.pompierNom : '');
+          (record.pompierNom ? '\nPompier : ' + record.pompierNom : '') +
+          (zoneWarn ? '\n⚠️ ' + zoneWarn : '');
         details.style.whiteSpace = 'pre-line';
         popup.appendChild(details);
 
@@ -2254,9 +2448,9 @@
 
       const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
       $('mapStats').textContent =
-        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s)`;
+        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s) · ${sectorZones.length} zone(s)`;
 
-      if (!$('mapView').classList.contains('hidden') && mapMarkers.getLayers().length > 0) {
+      if (!$('mapView').classList.contains('hidden') && !isDrawingZone && mapMarkers.getLayers().length > 0) {
         map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
       }
     }
@@ -2407,6 +2601,7 @@
         const distM = proximitySortActive && proximityOrigin ? getRecordDistanceMeters(x) : Infinity;
         const distText = Number.isFinite(distM) ? ` · ~${esc(formatDistance(distM))}` : '';
         const n1Match = findHistoryN1Match(x.addr);
+        const zoneWarn = getZoneMismatchMessage(x);
         return `
         <article class="entry">
           <div class="entry-head">
@@ -2419,6 +2614,7 @@
           <p class="entry-summary">
             ${Number(x.qty || 0)} cal. · ${money(x.don)} (${esc(pm)})${x.notes ? ` · <span class="muted" style="font-weight:400">${esc(x.notes)}</span>` : ''}
           </p>
+          ${zoneWarn ? `<div class="zone-warn-box">⚠️ ${esc(zoneWarn)}</div>` : ''}
           ${n1Match ? `<div class="n1-box">N-1 : ${esc(labels[n1Match.status] || n1Match.status || '—')} · ${Number(n1Match.qty || 0)} cal. · ${money(n1Match.don)}${n1Match.notes ? ` · ${esc(n1Match.notes)}` : ''}</div>` : ''}
           ${canEditRecord(x) ? `<div class="actions">
             <button type="button" class="quick-cal-btn" data-action="add-cal" data-id="${esc(x.id)}">+1 cal.</button>
@@ -2503,6 +2699,70 @@
     $('homeTab').addEventListener('click', () => setActiveTab('home'));
     $('dashboardTab').addEventListener('click', () => setActiveTab('dashboard'));
     $('mapTab').addEventListener('click', () => setActiveTab('map'));
+
+    $('startDrawZoneBtn').addEventListener('click', () => {
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const secName = $('zoneSectorSelect').value.trim();
+      if (!secName) return say('Sélectionnez d’abord un secteur.');
+      initMapIfNeeded();
+      isDrawingZone = true;
+      draftPoints = [];
+      $('map')?.classList.add('drawing-zone');
+      $('startDrawZoneBtn').classList.add('hidden');
+      $('finishDrawZoneBtn').classList.remove('hidden');
+      $('cancelDrawZoneBtn').classList.remove('hidden');
+      $('zoneDrawStatus').textContent = `Tracé actif pour « ${secName} » : cliquez sur la carte pour ajouter au moins 3 sommets.`;
+      if (draftMarkers) draftMarkers.clearLayers();
+    });
+
+    $('cancelDrawZoneBtn').addEventListener('click', () => {
+      resetZoneDraftState('Tracé annulé.');
+    });
+
+    $('finishDrawZoneBtn').addEventListener('click', async () => {
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const secName = $('zoneSectorSelect').value.trim();
+      if (!secName) return say('Sélectionnez un secteur.');
+      if (draftPoints.length < 3) {
+        return say('Posez au moins 3 points sur la carte pour former une zone.');
+      }
+
+      const zoneId = slugSectorId(secName);
+      const ptsCopy = draftPoints.map(([la, lo]) => [la, lo]);
+      const zoneObj = {
+        id: zoneId,
+        sectorName: secName,
+        points: ptsCopy.map(([lat, lon]) => ({ lat, lon }))
+      };
+
+      const existingIdx = sectorZones.findIndex(z => z.id === zoneId || z.sectorName.toLocaleLowerCase('fr') === secName.toLocaleLowerCase('fr'));
+      const localZone = { id: zoneId, sectorName: secName, points: ptsCopy };
+      if (existingIdx >= 0) sectorZones[existingIdx] = localZone;
+      else sectorZones.push(localZone);
+
+      saveLocalSnapshot();
+      await syncDocOrQueue('sectorZones', zoneId, zoneObj, `sectorZones/${zoneId}`);
+      resetZoneDraftState(`Zone enregistrée pour « ${secName} » (${ptsCopy.length} sommets).`);
+      render();
+      say(`Zone « ${secName} » enregistrée.`);
+    });
+
+    $('deleteZoneBtn').addEventListener('click', async () => {
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      const secName = $('zoneSectorSelect').value.trim();
+      if (!secName) return say('Sélectionnez un secteur.');
+      const zoneId = slugSectorId(secName);
+      const target = sectorZones.find(z => z.id === zoneId || z.sectorName.toLocaleLowerCase('fr') === secName.toLocaleLowerCase('fr'));
+      if (!target) return say(`Aucune zone enregistrée pour « ${secName} ».`);
+      if (!confirm(`Supprimer la zone tracée pour « ${target.sectorName} » ?`)) return;
+
+      sectorZones = sectorZones.filter(z => z.id !== target.id);
+      saveLocalSnapshot();
+      await deleteDocOrQueue('sectorZones', target.id, `del/sectorZones/${target.id}`);
+      resetZoneDraftState(`Zone supprimée pour « ${target.sectorName} ».`);
+      render();
+      say(`Zone « ${target.sectorName} » supprimée.`);
+    });
 
     $('statusButtons').addEventListener('click', e => {
       const btn = e.target.closest('button[data-status]');
@@ -2726,13 +2986,14 @@
           existingSet.add(key);
 
           const [lon, lat] = f.geometry?.coordinates || [null, null];
+          const detectedZone = detectSectorFromCoords(lat, lon);
           const item = {
             id: 'ban_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
             pompierId: currentUser.id,
             pompierNom: currentUser.name,
             addr: label,
             unitLabel: '',
-            sector: targetSector,
+            sector: detectedZone || targetSector,
             date: today(),
             status: 'todo',
             repassDate: '',
@@ -3019,7 +3280,8 @@
       navigator.geolocation.getCurrentPosition(async pos => {
         const { latitude: lat, longitude: lon, accuracy } = pos.coords;
         lastGPS = { lat, lon };
-        $('coords').textContent = `Position GPS : ${lat.toFixed(6)}, ${lon.toFixed(6)} (±${Math.round(accuracy)} m)`;
+        const detectedZone = detectSectorFromCoords(lat, lon);
+        $('coords').textContent = `Position GPS : ${lat.toFixed(6)}, ${lon.toFixed(6)} (±${Math.round(accuracy)} m)${detectedZone ? ` · Zone : ${detectedZone}` : ''}`;
         try {
           const res = await fetch(`https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`);
           if (!res.ok) throw new Error('Service d’adressage indisponible');
@@ -3028,7 +3290,7 @@
           if (feat?.properties?.label) {
             $('address').value = feat.properties.label;
             if (isAdmin() && !$('sector').value.trim()) {
-              $('sector').value = feat.properties.city || feat.properties.postcode || '';
+              $('sector').value = detectedZone || feat.properties.city || feat.properties.postcode || '';
             }
             refreshN1MatchBox();
             $('gpsMessage').textContent = 'Adresse trouvée : vérifiez le numéro et le complément avant d’enregistrer.';
@@ -3053,18 +3315,6 @@
       const addr = $('address').value.trim();
       if (!addr) return say('Veuillez saisir une adresse.');
 
-      const sector = isAdmin()
-        ? $('sector').value.trim()
-        : String(currentUser.sector || '').trim();
-
-      if (sector && isAdmin()) {
-        await ensureSectorExists(sector);
-      }
-
-      const unitLabel = $('buildingUnitField').classList.contains('hidden')
-        ? (editing?.unitLabel || '')
-        : $('unitLabel').value.trim();
-
       let lat = editing ? editing.lat : (lastGPS ? lastGPS.lat : null);
       let lon = editing ? editing.lon : (lastGPS ? lastGPS.lon : null);
 
@@ -3075,6 +3325,23 @@
           lon = geo.lon;
         }
       }
+
+      const detectedZone = detectSectorFromCoords(lat, lon);
+      let sector = isAdmin()
+        ? $('sector').value.trim()
+        : String(currentUser.sector || '').trim();
+
+      if (!sector && isAdmin() && detectedZone) {
+        sector = detectedZone;
+      }
+
+      if (sector && isAdmin()) {
+        await ensureSectorExists(sector);
+      }
+
+      const unitLabel = $('buildingUnitField').classList.contains('hidden')
+        ? (editing?.unitLabel || '')
+        : $('unitLabel').value.trim();
 
       const item = {
         id: editing ? editing.id : ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
@@ -3106,7 +3373,10 @@
       await upsertRecordInCloud(item);
       resetForm();
       render();
-      say(navigator.onLine === false ? 'Fiche enregistrée hors-ligne (sera synchronisée).' : 'Fiche enregistrée.');
+      const warn = getZoneMismatchMessage(item);
+      say(warn
+        ? `Fiche enregistrée — attention : ${warn}`
+        : (navigator.onLine === false ? 'Fiche enregistrée hors-ligne (sera synchronisée).' : 'Fiche enregistrée.'));
     });
 
     $('cancelBtn').addEventListener('click', () => {
@@ -3333,3 +3603,4 @@
   </script>
 </body>
 </html>
+
