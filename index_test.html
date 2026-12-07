@@ -340,6 +340,16 @@
       border-radius: 10px;
       background: #faf7f2;
     }
+    .entry .actions button.quick-cal-btn {
+      background: #fff7ed;
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+    .entry .actions button.quick-repass-btn {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #991b1b;
+    }
 
     .pill {
       font-size: .78rem;
@@ -678,7 +688,8 @@
 
       <div class="topbar">
         <div class="user-badge">
-          <span>Connecté : <strong id="currentUserLabel">—</strong></span>
+          <strong id="sessionUserName" style="font-size:1rem">Bonjour 👋</strong>
+          <span id="currentUserLabel" class="muted"></span>
           <span id="currentRoleBadge" class="role-badge"></span>
           <span id="currentSectorBadge" class="sector-badge hidden"></span>
           <span id="networkStatusBadge" class="net-badge net-online">● En ligne</span>
@@ -701,7 +712,7 @@
         <section class="panel">
           <h2>Tableau de bord</h2>
 
-          <h3><span id="sessionUserName">Bonjour 👋</span> · Votre tournée</h3>
+          <h3>Votre tournée</h3>
           <div class="grid">
             <div class="stat">
               <label for="targetQty" style="margin-top:0">🎯 Objectif perso</label>
@@ -1629,6 +1640,12 @@
       return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     };
 
+    const tomorrow = () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    };
+
     const nowFormatted = () => {
       return new Date().toLocaleString('fr-FR', {
         dateStyle: 'short',
@@ -2116,10 +2133,10 @@
       const idDisplay = user.matricule && user.matricule !== user.id
         ? `${user.id} · mat. ${user.matricule}`
         : user.id;
-      $('currentUserLabel').textContent = `${user.name} (${idDisplay})`;
       const hour = new Date().getHours();
       const greeting = hour >= 18 ? 'Bonsoir' : 'Bonjour';
       $('sessionUserName').textContent = `${greeting} ${user.name} 👋`;
+      $('currentUserLabel').textContent = `(${idDisplay})`;
       applyRolePermissions();
       await syncAllCloudData();
       resetForm();
@@ -2380,6 +2397,8 @@
           </p>
           ${n1Match ? `<div class="n1-box">N-1 : ${esc(labels[n1Match.status] || n1Match.status || '—')} · ${Number(n1Match.qty || 0)} cal. · ${money(n1Match.don)}${n1Match.notes ? ` · ${esc(n1Match.notes)}` : ''}</div>` : ''}
           ${canEditRecord(x) ? `<div class="actions">
+            <button type="button" class="quick-cal-btn" data-action="add-cal" data-id="${esc(x.id)}">+1 cal.</button>
+            <button type="button" class="quick-repass-btn" data-action="repass" data-id="${esc(x.id)}">🔁 Repasse</button>
             <button type="button" data-action="edit" data-id="${esc(x.id)}">Modifier</button>
             <button type="button" data-action="done" data-id="${esc(x.id)}">✓ Visité</button>
             <button type="button" data-action="absent" data-id="${esc(x.id)}">Absent</button>
@@ -3158,7 +3177,35 @@
       }
 
       try {
-        if (b.dataset.action === 'edit') {
+        if (b.dataset.action === 'add-cal') {
+          x.qty = Math.max(0, Math.floor(Number(x.qty || 0))) + 1;
+          if (x.status === 'todo') {
+            x.status = 'done';
+            if (!x.date) x.date = today();
+            x.repassDate = '';
+            x.repassSlot = '';
+          }
+          saveLocalSnapshot();
+          const synced = await upsertRecordInCloud(x);
+          say(synced
+            ? `+1 calendrier enregistré (${x.qty} cal. sur cette fiche) et synchronisé.`
+            : `+1 calendrier enregistré (${x.qty} cal.) hors-ligne (en file d’attente).`);
+          render();
+        } else if (b.dataset.action === 'repass') {
+          x.status = 'absent';
+          if (!x.repassDate) {
+            x.repassDate = tomorrow();
+          }
+          if (!x.repassSlot) {
+            x.repassSlot = 'Après 18h';
+          }
+          saveLocalSnapshot();
+          const synced = await upsertRecordInCloud(x);
+          say(synced
+            ? `Repasse planifiée au ${x.repassDate} (${x.repassSlot}) et synchronisée.`
+            : `Repasse planifiée au ${x.repassDate} (${x.repassSlot}) hors-ligne (en file d’attente).`);
+          render();
+        } else if (b.dataset.action === 'edit') {
           editing = x.id;
           $('address').value = x.addr;
           setBuildingUnitVisibility(Boolean(x.unitLabel));
