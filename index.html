@@ -1,12 +1,4 @@
-J'ai intégré le tracé de zones en polygone sur la carte Leaflet, la persistance dans la collection Firestore sectorZones, le cache hors-ligne et la vérification d'appartenance (isPointInPolygon / detectSectorFromCoords) directement dans votre index.html.
-Ce qui a été ajouté dans votre fichier
- * Contrôles de tracé réservés à l'Admin dans #mapView : sélection du secteur cible, bouton Tracer une zone, Valider la zone (à partir de 3 points), Annuler et Supprimer la zone du secteur sélectionné.
- * Affichage et vérification de zone :
-   * Les zones enregistrées sont dessinées sur la carte (sectorZoneLayer) et incluses dans le cache local (OFFLINE_CACHE_KEY).
-   * detectSectorFromCoords(lat, lon) détecte la zone d'une position GPS ou d'une adresse géocodée (et pré-remplit le secteur en mode Admin si vide).
-   * Lors de l'enregistrement ou de l'affichage d'une fiche géolocalisée, si detectSectorFromCoords(lat, lon) trouve une zone différente de item.sector, un avertissement d'écart de zone est affiché.
-> Règle Firestore à prévoir : pensez à ajouter dans firestore.rules une règle pour sectorZones/{zoneId} autorisant allow read: if isSignedIn(); et allow write: if isAdmin();.
-> 
+Voici le fichier index.html complet avec le filtre par zone polygonale (#mapZoneFilter et #zoneFilter) et le mode Dans la zone / Hors de la zone (#mapZoneMode et #zoneMode) intégrés dans la carte et dans le répertoire des adresses.
 <!doctype html>
 <html lang="fr">
 <head>
@@ -862,6 +854,22 @@ Ce qui a été ajouté dans votre fichier
               </div>
             </div>
 
+            <div class="row">
+              <div>
+                <label for="zoneFilter">Filtrer par zone tracée</label>
+                <select id="zoneFilter">
+                  <option value="all">Toutes les zones</option>
+                </select>
+              </div>
+              <div>
+                <label for="zoneMode">Position par rapport à la zone</label>
+                <select id="zoneMode">
+                  <option value="inside">Dans la zone</option>
+                  <option value="outside">Hors de la zone</option>
+                </select>
+              </div>
+            </div>
+
             <p class="muted" id="count"></p>
             <div id="list"></div>
             <p class="muted hidden" id="empty">Aucune adresse enregistrée.</p>
@@ -1011,6 +1019,22 @@ Ce qui a été ajouté dans votre fichier
             </div>
           </div>
 
+          <div class="row">
+            <div>
+              <label for="mapZoneFilter">Filtrer par zone tracée</label>
+              <select id="mapZoneFilter">
+                <option value="all">Toutes les zones</option>
+              </select>
+            </div>
+            <div>
+              <label for="mapZoneMode">Position par rapport à la zone</label>
+              <select id="mapZoneMode">
+                <option value="inside">Dans la zone</option>
+                <option value="outside">Hors de la zone</option>
+              </select>
+            </div>
+          </div>
+
           <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
             <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
             <div class="row" style="align-items:flex-end">
@@ -1136,7 +1160,7 @@ Ce qui a été ajouté dans votre fichier
 
     let users = [];
     let sectors = [];
-    let sectorZones = []; // [{ id, sectorName, points: [[lat, lon], ...] }]
+    let sectorZones = [];
     let historyN1Records = [];
     let historyN1Meta = null;
     let pendingQueue = [];
@@ -1381,7 +1405,7 @@ Ce qui a été ajouté dans votre fichier
       return distanceMeters(proximityOrigin.lat, proximityOrigin.lon, lat, lon);
     }
 
-    // --- VÉRIFICATION DES ZONES POLYGONALES ---
+    // --- ZONES POLYGONALES & FILTRAGE ---
     function isPointInPolygon(lat, lon, polygonPoints) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Array.isArray(polygonPoints) || polygonPoints.length < 3) {
         return false;
@@ -1411,6 +1435,21 @@ Ce qui a été ajouté dans votre fichier
         }
       }
       return '';
+    }
+
+    function matchesSelectedZone(record, selectedZoneName, zoneMode = 'inside') {
+      if (!selectedZoneName || selectedZoneName === 'all') return true;
+      const zone = sectorZones.find(z => z.sectorName === selectedZoneName);
+      if (!zone || !Array.isArray(zone.points) || zone.points.length < 3) return false;
+
+      const lat = Number(record.lat);
+      const lon = Number(record.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) {
+        return false;
+      }
+
+      const inside = isPointInPolygon(lat, lon, zone.points);
+      return zoneMode === 'outside' ? !inside : inside;
     }
 
     function getZoneMismatchMessage(record) {
@@ -2279,6 +2318,21 @@ Ce qui a été ajouté dans votre fichier
         $('zoneSectorSelect').value = prevZoneSec;
       }
 
+      const prevMapZone = $('mapZoneFilter').value;
+      const prevListZone = $('zoneFilter').value;
+      const zoneOptions = [
+        '<option value="all">Toutes les zones</option>',
+        ...sectorZones.map(z => `<option value="${esc(z.sectorName)}">${esc(z.sectorName)}</option>`)
+      ].join('');
+      $('mapZoneFilter').innerHTML = zoneOptions;
+      $('zoneFilter').innerHTML = zoneOptions;
+      if (Array.from($('mapZoneFilter').options).some(o => o.value === prevMapZone)) {
+        $('mapZoneFilter').value = prevMapZone;
+      }
+      if (Array.from($('zoneFilter').options).some(o => o.value === prevListZone)) {
+        $('zoneFilter').value = prevListZone;
+      }
+
       const prevNewUserSector = $('newUserSector').value;
       $('newUserSector').innerHTML = [
         '<option value="">Aucun secteur par défaut</option>',
@@ -2393,12 +2447,15 @@ Ce qui a été ajouté dans votre fichier
       mapMarkers.clearLayers();
       const filter = $('mapFilter').value;
       const sectorFilter = canViewGlobal() ? $('mapSectorFilter').value : 'all';
+      const zoneFilter = $('mapZoneFilter').value;
+      const zoneMode = $('mapZoneMode').value;
       const mapSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
       const visibleRecords = mapSource.filter(record => {
         if (!matchFilter(record, filter)) return false;
         const recSector = String(record.sector || '').trim() || 'Sans secteur';
         if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
+        if (!matchesSelectedZone(record, zoneFilter, zoneMode)) return false;
         const lat = Number(record.lat);
         const lon = Number(record.lon);
         return Number.isFinite(lat) &&
@@ -2447,8 +2504,11 @@ Ce qui a été ajouté dans votre fichier
       });
 
       const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
+      const zoneLabel = zoneFilter !== 'all'
+        ? ` · Zone « ${zoneFilter} » (${zoneMode === 'outside' ? 'hors zone' : 'dans zone'})`
+        : '';
       $('mapStats').textContent =
-        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s) · ${sectorZones.length} zone(s)`;
+        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s) · ${sectorZones.length} zone(s)${zoneLabel}`;
 
       if (!$('mapView').classList.contains('hidden') && !isDrawingZone && mapMarkers.getLayers().length > 0) {
         map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
@@ -2567,6 +2627,8 @@ Ce qui a été ajouté dans votre fichier
       const q = $('search').value.toLocaleLowerCase('fr');
       const f = $('filter').value;
       const sf = canViewGlobal() ? $('sectorFilter').value : 'all';
+      const zf = $('zoneFilter').value;
+      const zm = $('zoneMode').value;
       const addressSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
       const rows = addressSource
@@ -2577,7 +2639,8 @@ Ce qui a été ajouté dans votre fichier
             : (x.addr + ' ' + (x.unitLabel || '') + ' ' + x.notes + ' ' + (x.repassSlot || '') + ' ' + (x.pompierNom || ''));
           return searchableText.toLocaleLowerCase('fr').includes(q) &&
             matchFilter(x, f) &&
-            (sf === 'all' || recSector === sf);
+            (sf === 'all' || recSector === sf) &&
+            matchesSelectedZone(x, zf, zm);
         })
         .sort((a, b) => {
           if (proximitySortActive && proximityOrigin) {
@@ -2757,6 +2820,8 @@ Ce qui a été ajouté dans votre fichier
       if (!confirm(`Supprimer la zone tracée pour « ${target.sectorName} » ?`)) return;
 
       sectorZones = sectorZones.filter(z => z.id !== target.id);
+      if ($('mapZoneFilter').value === target.sectorName) $('mapZoneFilter').value = 'all';
+      if ($('zoneFilter').value === target.sectorName) $('zoneFilter').value = 'all';
       saveLocalSnapshot();
       await deleteDocOrQueue('sectorZones', target.id, `del/sectorZones/${target.id}`);
       resetZoneDraftState(`Zone supprimée pour « ${target.sectorName} ».`);
@@ -3393,8 +3458,12 @@ Ce qui a été ajouté dans votre fichier
     $('search').addEventListener('input', render);
     $('filter').addEventListener('change', render);
     $('sectorFilter').addEventListener('change', render);
+    $('zoneFilter').addEventListener('change', render);
+    $('zoneMode').addEventListener('change', render);
     $('mapFilter').addEventListener('change', renderMap);
     $('mapSectorFilter').addEventListener('change', renderMap);
+    $('mapZoneFilter').addEventListener('change', renderMap);
+    $('mapZoneMode').addEventListener('change', renderMap);
 
     $('list').addEventListener('click', async e => {
       const btn = e.target.closest('button[data-action]');
