@@ -1149,7 +1149,7 @@
       <div id="memberCardView" class="hidden">
         <section class="panel">
           <h2>🪪 Ma carte Sapeurs-Pompiers de France</h2>
-          <p class="muted">Importez votre carte fédérale (PDF ou image) pour enregistrer vos informations d'adhérent et la présenter rapidement pendant la tournée.</p>
+          <p class="muted">Importez votre carte fédérale (PDF ou image) pour l'afficher telle qu'elle a été importée, enregistrer vos informations et la présenter rapidement pendant la tournée.</p>
 
           <div class="admin-subbox">
             <label for="memberCardFileInput" style="margin-top:0">Importer le fichier de carte (.pdf, .jpg, .png)</label>
@@ -1164,8 +1164,8 @@
                 <span class="pill" id="cardPreviewYear">—</span>
               </div>
               <div class="sector-metrics" id="cardPreviewDetails"></div>
-              <div id="cardPreviewCanvasWrap" style="margin-top:10px;text-align:center"></div>
-              <div class="row" style="margin-top:10px">
+              <div id="cardPreviewCanvasWrap" style="margin-top:12px;text-align:center"></div>
+              <div class="row" style="margin-top:12px">
                 <button type="button" id="downloadMemberCardBtn">📥 Télécharger / Ouvrir le fichier</button>
                 <button type="button" id="deleteMemberCardBtn">🗑️ Supprimer ma carte</button>
               </div>
@@ -1996,11 +1996,62 @@
       $('cardUdsp').value = cardData.udsp || '';
     }
 
-    function renderMemberCardPreview() {
+    async function renderPdfDataUrlToCanvas(dataUrl, container) {
+      if (!window.pdfjsLib) return '';
+      const base64 = dataUrl.split(',')[1];
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: bytes }).promise;
+      const page = await pdfDoc.getPage(1);
+      const unscaledViewport = page.getViewport({ scale: 1 });
+      const targetWidth = Math.min(680, Math.max(320, container.clientWidth || 480));
+      const scale = (targetWidth / unscaledViewport.width) * 1.5;
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.style.width = '100%';
+      canvas.style.maxWidth = '540px';
+      canvas.style.height = 'auto';
+      canvas.style.borderRadius = '12px';
+      canvas.style.border = '1px solid #e7e0d6';
+      canvas.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)';
+
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      container.innerHTML = '';
+      container.appendChild(canvas);
+
+      return canvas.toDataURL('image/jpeg', 0.82);
+    }
+
+    function createCompressedImagePreview(dataUrl) {
+      return new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 900;
+          const ratio = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * ratio);
+          canvas.height = Math.round(img.height * ratio);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = () => resolve('');
+        img.src = dataUrl;
+      });
+    }
+
+    async function renderMemberCardPreview() {
       if (!currentUser || !$('memberCardPreviewBox')) return;
       const card = currentUser.memberCard || null;
       const fileDataUrl = localStorage.getItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id) || '';
-      const hasAnyData = Boolean(card && (card.adherentNum || card.fullName || card.cis)) || Boolean(fileDataUrl);
+      const cloudPreview = card?.previewImage || '';
+      const hasAnyData = Boolean(card && (card.adherentNum || card.fullName || card.cis || cloudPreview)) || Boolean(fileDataUrl);
 
       $('memberCardPreviewBox').classList.toggle('hidden', !hasAnyData);
       if (!hasAnyData) return;
@@ -2017,19 +2068,34 @@
 
       const wrap = $('cardPreviewCanvasWrap');
       wrap.innerHTML = '';
+
       if (fileDataUrl.startsWith('data:image/')) {
         const img = document.createElement('img');
         img.src = fileDataUrl;
-        img.alt = 'Aperçu carte adhérent';
-        img.style.maxWidth = '100%';
+        img.alt = 'Carte adhérent Sapeurs-Pompiers';
+        img.style.width = '100%';
+        img.style.maxWidth = '540px';
         img.style.borderRadius = '12px';
         img.style.border = '1px solid #e7e0d6';
+        img.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)';
         wrap.appendChild(img);
       } else if (fileDataUrl.startsWith('data:application/pdf')) {
-        const p = document.createElement('p');
-        p.className = 'muted';
-        p.textContent = '📄 Fichier PDF original enregistré localement sur cet appareil.';
-        wrap.appendChild(p);
+        wrap.innerHTML = '<p class="muted">Rendu visuel de la carte PDF…</p>';
+        try {
+          await renderPdfDataUrlToCanvas(fileDataUrl, wrap);
+        } catch (_) {
+          wrap.innerHTML = '<p class="muted">📄 Fichier PDF enregistré (aperçu indisponible hors-ligne).</p>';
+        }
+      } else if (cloudPreview) {
+        const img = document.createElement('img');
+        img.src = cloudPreview;
+        img.alt = 'Aperçu carte adhérent Sapeurs-Pompiers';
+        img.style.width = '100%';
+        img.style.maxWidth = '540px';
+        img.style.borderRadius = '12px';
+        img.style.border = '1px solid #e7e0d6';
+        img.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)';
+        wrap.appendChild(img);
       }
     }
 
@@ -2944,7 +3010,7 @@
       await seedSectorsIfNeeded();
       await syncAllCloudData();
       fillMemberCardForm(currentUser.memberCard || {});
-      renderMemberCardPreview();
+      await renderMemberCardPreview();
       resetForm();
       setActiveTab('dashboard');
       render();
@@ -3355,7 +3421,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
 
-      $('memberCardImportStatus').textContent = 'Lecture de la carte en cours…';
+      $('memberCardImportStatus').textContent = 'Importation et affichage de la carte en cours…';
 
       try {
         const dataUrl = await new Promise((resolve, reject) => {
@@ -3368,8 +3434,11 @@
         try {
           localStorage.setItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id, dataUrl);
         } catch (_) {
-          say('Fichier trop volumineux pour le cache local, mais les champs extraits seront enregistrés.');
+          say('Fichier volumineux : l’aperçu visuel sera sauvegardé dans votre profil.');
         }
+
+        const wrap = $('cardPreviewCanvasWrap');
+        $('memberCardPreviewBox').classList.remove('hidden');
 
         if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
           if (!window.pdfjsLib) throw new Error('Lecteur PDF non chargé.');
@@ -3380,18 +3449,25 @@
           const extractedText = textContent.items.map(item => item.str).join('\n');
           const parsed = parseSpCardText(extractedText);
 
+          const previewImage = await renderPdfDataUrlToCanvas(dataUrl, wrap);
+          parsed.previewImage = previewImage;
+
           fillMemberCardForm(parsed);
           currentUser.memberCard = parsed;
           await saveUserToCloud(currentUser);
-          renderMemberCardPreview();
-          $('memberCardImportStatus').textContent =
-            `Carte PDF importée (${file.name}). Vérifiez les champs ci-dessous si besoin.`;
-          say('Carte Sapeurs-Pompiers importée et informations extraites.');
+          await renderMemberCardPreview();
+          $('memberCardImportStatus').textContent = `Carte PDF importée et affichée (${file.name}).`;
+          say('Carte Sapeurs-Pompiers importée et affichée.');
         } else {
-          renderMemberCardPreview();
-          $('memberCardImportStatus').textContent =
-            `Image importée (${file.name}). Complétez les champs ci-dessous puis enregistrez.`;
-          say('Image de carte importée.');
+          const previewImage = await createCompressedImagePreview(dataUrl);
+          currentUser.memberCard = {
+            ...(currentUser.memberCard || {}),
+            previewImage
+          };
+          await saveUserToCloud(currentUser);
+          await renderMemberCardPreview();
+          $('memberCardImportStatus').textContent = `Image de carte importée et affichée (${file.name}).`;
+          say('Image de carte importée et affichée.');
         }
       } catch (err) {
         $('memberCardImportStatus').textContent = 'Erreur import carte : ' + err.message;
@@ -3405,6 +3481,7 @@
       e.preventDefault();
       if (!currentUser) return;
 
+      const existingPreview = currentUser.memberCard?.previewImage || '';
       currentUser.memberCard = {
         adherentNum: $('cardAdherentNum').value.trim(),
         year: $('cardYear').value.trim(),
@@ -3413,23 +3490,26 @@
         status: $('cardStatus').value.trim(),
         birthDate: $('cardBirthDate').value.trim(),
         cis: $('cardCis').value.trim(),
-        udsp: $('cardUdsp').value.trim()
+        udsp: $('cardUdsp').value.trim(),
+        previewImage: existingPreview
       };
 
       await saveUserToCloud(currentUser);
-      renderMemberCardPreview();
+      await renderMemberCardPreview();
       say('Informations de votre carte Sapeurs-Pompiers enregistrées.');
     });
 
     $('downloadMemberCardBtn')?.addEventListener('click', () => {
       if (!currentUser) return;
-      const fileDataUrl = localStorage.getItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id);
-      if (!fileDataUrl) return say('Aucun fichier PDF/image enregistré sur cet appareil.');
+      const fileDataUrl = localStorage.getItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id)
+        || currentUser.memberCard?.previewImage
+        || '';
+      if (!fileDataUrl) return say('Aucun fichier PDF/image enregistré pour cette carte.');
       const a = document.createElement('a');
       a.href = fileDataUrl;
       a.download = fileDataUrl.startsWith('data:application/pdf')
         ? `carte_sp_${currentUser.memberCard?.year || '2026'}.pdf`
-        : `carte_sp_${currentUser.memberCard?.year || '2026'}.png`;
+        : `carte_sp_${currentUser.memberCard?.year || '2026'}.jpg`;
       a.click();
     });
 
@@ -3440,7 +3520,7 @@
       delete currentUser.memberCard;
       await saveUserToCloud(currentUser);
       $('memberCardForm').reset();
-      renderMemberCardPreview();
+      await renderMemberCardPreview();
       $('memberCardImportStatus').textContent = 'Carte supprimée.';
       say('Carte supprimée.');
     });
@@ -4179,7 +4259,7 @@
       try {
         await syncAllCloudData();
         fillMemberCardForm(currentUser.memberCard || {});
-        renderMemberCardPreview();
+        await renderMemberCardPreview();
         render();
         say('Données synchronisées.');
       } catch (err) {
