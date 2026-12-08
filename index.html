@@ -1263,6 +1263,10 @@
     function belongsToUserTour(item) {
       if (!currentUser || !item) return false;
       if (item.pompierId === currentUser.id) return true;
+      const matSlug = normalizeMatriculeSlug(currentUser.matricule);
+      if (matSlug && (item.pompierId === matSlug || item.pompierId === `mat_${matSlug}`)) {
+        return true;
+      }
       if (!isAdmin() && !item.pompierId && sameSectorName(item.sector, currentUser.sector)) {
         return true;
       }
@@ -3487,11 +3491,14 @@
     });
 
     function resolveSectorOwnerForImport(sectorName) {
-      const matching = users.filter(u =>
+      const nonAdminMatches = users.filter(u =>
         u.id !== currentUser?.id &&
         u.role !== 'admin' &&
         sameSectorName(u.sector, sectorName)
       );
+      const matching = nonAdminMatches.length
+        ? nonAdminMatches
+        : users.filter(u => u.id !== currentUser?.id && sameSectorName(u.sector, sectorName));
       if (matching.length === 1) {
         return { pompierId: matching[0].id, pompierNom: matching[0].name, label: matching[0].name };
       }
@@ -3630,6 +3637,7 @@
         }
 
         await ensureSectorExists(targetSector);
+        await loadUsersFromCloud();
         const owner = resolveSectorOwnerForImport(targetSector);
         const toAdd = [];
         const baseTs = Date.now();
@@ -3653,37 +3661,69 @@
             lat: c.lat,
             lon: c.lon
           };
-          allCloudRecords.push(item);
           toAdd.push({ id: item.id, data: item });
         }
 
-        saveLocalSnapshot();
         const chunkSize = 400;
+        let savedCloudCount = 0;
+        let queuedOfflineCount = 0;
+        let cloudError = null;
+
         for (let i = 0; i < toAdd.length; i += chunkSize) {
           const chunk = toAdd.slice(i, i + chunkSize);
           try {
             const batch = writeBatch(db);
             chunk.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
             await batch.commit();
-          } catch (_) {
-            chunk.forEach(entry => enqueueOperation({
-              type: 'set',
-              col: 'records',
-              id: entry.id,
-              data: entry.data,
-              key: `records/${entry.id}`
-            }));
+            chunk.forEach(entry => allCloudRecords.push(entry.data));
+            savedCloudCount += chunk.length;
+          } catch (err) {
+            console.error('Erreur Firestore lors du préchargement BAN :', err);
+            if (navigator.onLine === false || err?.code === 'unavailable') {
+              chunk.forEach(entry => {
+                allCloudRecords.push(entry.data);
+                enqueueOperation({
+                  type: 'set',
+                  col: 'records',
+                  id: entry.id,
+                  data: entry.data,
+                  key: `records/${entry.id}`
+                });
+              });
+              queuedOfflineCount += chunk.length;
+            } else {
+              cloudError = err;
+              break;
+            }
           }
         }
 
+        saveLocalSnapshot();
         render();
+
+        if (cloudError) {
+          const errCode = cloudError.code || 'erreur';
+          const hint = errCode === 'permission-denied'
+            ? ' Vérifiez les règles de sécurité Firestore sur la collection « records » (un Admin doit pouvoir créer des fiches pour un autre pompier).'
+            : '';
+          const errMsg = `Échec de l’enregistrement Firestore (${errCode}) : ${cloudError.message || errCode}.${hint}`;
+          $('preloadStatus').textContent = errMsg;
+          say(errMsg);
+          return;
+        }
+
         const ownerSuffix = owner.label
           ? ` → affectées à ${owner.label}`
           : ' (visibles dès qu’un pompier est affecté à ce secteur)';
-        $('preloadStatus').textContent =
-          `${toAdd.length} adresse(s) BAN importée(s) dans « ${targetSector} »${ownerSuffix}` +
-          (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') + '.';
-        say(`${toAdd.length} adresse(s) importée(s) dans « ${targetSector} »${ownerSuffix}.`);
+        if (queuedOfflineCount > 0 && savedCloudCount === 0) {
+          $('preloadStatus').textContent =
+            `Hors-ligne : ${queuedOfflineCount} adresse(s) mises en file d’attente locale pour « ${targetSector} »${ownerSuffix}.`;
+        } else {
+          $('preloadStatus').textContent =
+            `${savedCloudCount} adresse(s) BAN enregistrée(s) dans Firestore pour « ${targetSector} »${ownerSuffix}` +
+            (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') + '.';
+        }
+        say(`${savedCloudCount} adresse(s) enregistrée(s) pour « ${targetSector} »${ownerSuffix}.`);
       } catch (err) {
         $('preloadStatus').textContent = 'Erreur : ' + err.message;
       } finally {
