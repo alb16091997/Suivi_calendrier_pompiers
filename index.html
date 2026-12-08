@@ -1096,7 +1096,9 @@
 
           <div class="row" style="margin-top:8px">
             <button type="button" id="centerZoneBtn">🎯 Recentrer sur la zone active</button>
+            <button type="button" id="liveGpsBtn" aria-pressed="false">📡 Ma position en direct</button>
           </div>
+          <p class="muted" id="liveGpsStatus" style="margin:6px 0 0"></p>
 
           <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
             <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
@@ -1129,6 +1131,7 @@
             <span>🔴 Absent</span>
             <span>⚫ Refus</span>
             <span>🔷 Zone de secteur</span>
+            <span>🔵 Ma position</span>
           </div>
         </section>
       </div>
@@ -1250,6 +1253,10 @@
     let draftMarkers = null;
     let isDrawingZone = false;
     let draftPoints = [];
+    let liveGpsWatchId = null;
+    let liveGpsMarker = null;
+    let liveGpsAccuracyCircle = null;
+    let liveGpsHasCentered = false;
 
     const isAdmin = () => !!currentUser && currentUser.role === 'admin';
     const isBureauAmicale = user => !!user && user.bureauAmicale === true;
@@ -2735,6 +2742,7 @@
     function resetUiToLogin(reason = '') {
       stopInactivityWatcher();
       stopCampaignCountdownWatcher();
+      stopLiveGpsTracking();
       resetZoneDraftState();
       currentUser = null;
       records = [];
@@ -3235,6 +3243,117 @@
       }
       focusZoneOnMap(activeZone);
       say(`Carte recentrée sur la zone « ${activeZone} ».`);
+    });
+
+    function updateLiveGpsUi(active, statusText = '') {
+      const btn = $('liveGpsBtn');
+      const statusEl = $('liveGpsStatus');
+      if (btn) {
+        btn.classList.toggle('active-sort', active);
+        btn.setAttribute('aria-pressed', String(active));
+        btn.textContent = active ? '📡 Arrêter ma position' : '📡 Ma position en direct';
+      }
+      if (statusEl) {
+        statusEl.textContent = statusText;
+      }
+    }
+
+    function stopLiveGpsTracking(statusText = '') {
+      if (liveGpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(liveGpsWatchId);
+      }
+      liveGpsWatchId = null;
+      liveGpsHasCentered = false;
+      if (map && liveGpsMarker) {
+        map.removeLayer(liveGpsMarker);
+      }
+      if (map && liveGpsAccuracyCircle) {
+        map.removeLayer(liveGpsAccuracyCircle);
+      }
+      liveGpsMarker = null;
+      liveGpsAccuracyCircle = null;
+      updateLiveGpsUi(false, statusText);
+    }
+
+    function startLiveGpsTracking() {
+      if (!navigator.geolocation) {
+        updateLiveGpsUi(false, 'La géolocalisation n’est pas disponible dans ce navigateur.');
+        return say('La géolocalisation n’est pas disponible dans ce navigateur.');
+      }
+      initMapIfNeeded();
+      if (!map || typeof L === 'undefined') {
+        return say('La carte n’est pas encore prête.');
+      }
+      if (liveGpsWatchId !== null) {
+        stopLiveGpsTracking();
+      }
+      liveGpsHasCentered = false;
+      updateLiveGpsUi(true, 'Recherche de votre position GPS en direct…');
+
+      liveGpsWatchId = navigator.geolocation.watchPosition(pos => {
+        const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        lastGPS = { lat, lon };
+        const acc = Number.isFinite(accuracy) ? Math.max(5, Math.round(accuracy)) : 0;
+
+        if (!liveGpsAccuracyCircle) {
+          liveGpsAccuracyCircle = L.circle([lat, lon], {
+            radius: acc || 15,
+            color: '#2563eb',
+            fillColor: '#3b82f6',
+            fillOpacity: 0.14,
+            weight: 1,
+            interactive: false
+          }).addTo(map);
+        } else {
+          liveGpsAccuracyCircle.setLatLng([lat, lon]);
+          if (acc) liveGpsAccuracyCircle.setRadius(acc);
+        }
+
+        const popupText = acc ? `Ma position en direct (±${acc} m)` : 'Ma position en direct';
+        if (!liveGpsMarker) {
+          liveGpsMarker = L.circleMarker([lat, lon], {
+            radius: 8,
+            color: '#ffffff',
+            fillColor: '#2563eb',
+            fillOpacity: 1,
+            weight: 3
+          }).addTo(map).bindPopup(popupText);
+        } else {
+          liveGpsMarker.setLatLng([lat, lon]);
+          liveGpsMarker.setPopupContent(popupText);
+        }
+        liveGpsMarker.bringToFront();
+
+        if (!liveGpsHasCentered) {
+          liveGpsHasCentered = true;
+          map.setView([lat, lon], Math.max(map.getZoom() || 15, 16));
+        }
+
+        const accLabel = acc ? ` (±${acc} m)` : '';
+        updateLiveGpsUi(true, `Position GPS en direct : ${lat.toFixed(5)}, ${lon.toFixed(5)}${accLabel}`);
+      }, err => {
+        const msg = err.code === 1
+          ? 'Autorisation GPS refusée : activez la localisation dans votre navigateur.'
+          : (err.code === 3
+            ? 'Délai GPS dépassé : nouvelle tentative en cours…'
+            : 'Impossible de récupérer votre position GPS en direct.');
+        if (err.code === 1) {
+          stopLiveGpsTracking(msg);
+          say(msg);
+        } else {
+          updateLiveGpsUi(true, msg);
+        }
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+    }
+
+    $('liveGpsBtn')?.addEventListener('click', () => {
+      if (liveGpsWatchId !== null) {
+        stopLiveGpsTracking('Suivi GPS en direct arrêté.');
+        say('Suivi de votre position en direct arrêté.');
+      } else {
+        startLiveGpsTracking();
+      }
     });
 
     $('startDrawZoneBtn').addEventListener('click', () => {
