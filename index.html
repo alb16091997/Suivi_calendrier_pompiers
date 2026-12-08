@@ -1051,6 +1051,7 @@
           <div class="admin-only" id="adminDataTools">
             <div class="row" style="margin-top:10px">
               <button id="archiveN1Btn" type="button">📚 Archiver campagne actuelle en N-1 (Admin)</button>
+              <button id="dedupeRecordsBtn" type="button">🧹 Fusionner les doublons (Admin)</button>
             </div>
 
             <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
@@ -1755,29 +1756,66 @@
       return null;
     }
 
+    function canonicalizeStreetText(raw) {
+      return String(raw || '')
+        .toLocaleLowerCase('fr')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\b\d{5}\b/g, ' ')
+        .replace(/[,;:/()\-–—'’"]/g, ' ')
+        .replace(/\b(bd|bld)\b/g, 'boulevard')
+        .replace(/\b(av|ave)\b/g, 'avenue')
+        .replace(/\b(r|rte)\b/g, 'rue')
+        .replace(/\b(imp)\b/g, 'impasse')
+        .replace(/\b(all)\b/g, 'allee')
+        .replace(/\b(pl)\b/g, 'place')
+        .replace(/\b(ch|chem)\b/g, 'chemin')
+        .replace(/\b(st)\b/g, 'saint')
+        .replace(/\b(ste)\b/g, 'sainte')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     function normalizeAddressKey(addr, unitLabel = '') {
-      const cleanAddr = String(addr || '')
-        .trim()
-        .toLocaleLowerCase('fr')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\s+/g, ' ');
-      const cleanUnit = String(unitLabel || '')
-        .trim()
-        .toLocaleLowerCase('fr')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\s+/g, ' ');
+      const cleanAddr = canonicalizeStreetText(addr);
+      const cleanUnit = canonicalizeStreetText(unitLabel);
       return `${cleanAddr}|${cleanUnit}`;
     }
 
-    async function findExistingAddressInDatabase(addr, unitLabel, excludeId = null) {
-      const targetKey = normalizeAddressKey(addr, unitLabel);
-      if (!targetKey || targetKey === '|') return null;
+    function isSameAddressRecord(a, b, addrKeyA = null, unitKeyA = null) {
+      const keyA = addrKeyA !== null ? addrKeyA : canonicalizeStreetText(a?.addr);
+      const keyB = canonicalizeStreetText(b?.addr);
+      const uA = unitKeyA !== null ? unitKeyA : canonicalizeStreetText(a?.unitLabel);
+      const uB = canonicalizeStreetText(b?.unitLabel);
+
+      if (uA !== uB) return false;
+      if (keyA && keyB && keyA === keyB) return true;
+
+      const latA = Number(a?.lat), lonA = Number(a?.lon);
+      const latB = Number(b?.lat), lonB = Number(b?.lon);
+      if (
+        Number.isFinite(latA) && Number.isFinite(lonA) && !(latA === 0 && lonA === 0) &&
+        Number.isFinite(latB) && Number.isFinite(lonB) && !(latB === 0 && lonB === 0)
+      ) {
+        return distanceMeters(latA, lonA, latB, lonB) <= 15;
+      }
+      return false;
+    }
+
+    async function findExistingAddressInDatabase(addr, unitLabel, excludeId = null, coords = null) {
+      const candidate = {
+        addr,
+        unitLabel,
+        lat: coords?.lat ?? null,
+        lon: coords?.lon ?? null
+      };
+      const keyA = canonicalizeStreetText(addr);
+      const unitKeyA = canonicalizeStreetText(unitLabel);
+      if (!keyA && !unitKeyA) return null;
 
       const localMatch = allCloudRecords.find(r => {
         if (excludeId && r.id === excludeId) return false;
-        return normalizeAddressKey(r.addr, r.unitLabel) === targetKey;
+        return isSameAddressRecord(candidate, r, keyA, unitKeyA);
       });
       if (localMatch) return localMatch;
 
@@ -1789,7 +1827,7 @@
             if (cloudMatch) return;
             if (excludeId && d.id === excludeId) return;
             const data = d.data() || {};
-            if (normalizeAddressKey(data.addr, data.unitLabel) === targetKey) {
+            if (isSameAddressRecord(candidate, data, keyA, unitKeyA)) {
               cloudMatch = { id: d.id, ...data };
             }
           });
@@ -1799,6 +1837,109 @@
         }
       }
       return null;
+    }
+
+    function scoreRecordCompleteness(rec) {
+      let score = 0;
+      if (rec.status === 'done') score += 50;
+      else if (rec.status === 'absent') score += 30;
+      else if (rec.status === 'refused') score += 20;
+
+      score += Number(rec.qty || 0) * 10;
+      score += Number(rec.don || 0) > 0 ? 25 : 0;
+      if (rec.repassDate || rec.repassSlot) score += 15;
+      if (rec.notes && String(rec.notes).trim()) score += 10;
+      if (rec.sector && String(rec.sector).trim()) score += 5;
+      if (Number.isFinite(Number(rec.lat)) && Number.isFinite(Number(rec.lon)) && !(Number(rec.lat) === 0 && Number(rec.lon) === 0)) {
+        score += 5;
+      }
+      return score;
+    }
+
+    function pickBestStatus(list) {
+      const priority = { done: 4, absent: 3, refused: 2, todo: 1 };
+      return list
+        .map(r => r.status || 'todo')
+        .sort((a, b) => (priority[b] || 0) - (priority[a] || 0))[0] || 'todo';
+    }
+
+    function mergeDuplicateGroup(group) {
+      const sorted = [...group].sort((a, b) => scoreRecordCompleteness(b) - scoreRecordCompleteness(a));
+      const primary = { ...sorted[0] };
+      const others = sorted.slice(1);
+
+      for (const r of others) {
+        if (String(r.addr || '').trim().length > String(primary.addr || '').trim().length) {
+          primary.addr = String(r.addr || '').trim();
+        }
+        if (!primary.unitLabel && r.unitLabel) {
+          primary.unitLabel = String(r.unitLabel).trim();
+        }
+        if (!primary.sector && r.sector) {
+          primary.sector = String(r.sector).trim();
+        }
+        if (!primary.repassDate && r.repassDate) primary.repassDate = r.repassDate;
+        if (!primary.repassSlot && r.repassSlot) primary.repassSlot = r.repassSlot;
+
+        const pLat = Number(primary.lat), pLon = Number(primary.lon);
+        const rLat = Number(r.lat), rLon = Number(r.lon);
+        const hasPrimaryCoords = Number.isFinite(pLat) && Number.isFinite(pLon) && !(pLat === 0 && pLon === 0);
+        const hasOtherCoords = Number.isFinite(rLat) && Number.isFinite(rLon) && !(rLat === 0 && rLon === 0);
+        if (!hasPrimaryCoords && hasOtherCoords) {
+          primary.lat = rLat;
+          primary.lon = rLon;
+        }
+      }
+
+      primary.status = pickBestStatus(sorted);
+      primary.qty = Math.max(0, ...sorted.map(r => Math.floor(Number(r.qty) || 0)));
+
+      const bestDonRec = [...sorted].sort((a, b) => Number(b.don || 0) - Number(a.don || 0))[0];
+      primary.don = Math.max(0, Number(bestDonRec?.don || 0));
+      if (primary.don > 0 && bestDonRec?.paymentMethod) {
+        primary.paymentMethod = bestDonRec.paymentMethod;
+      }
+
+      const uniqueNotes = [];
+      for (const r of sorted) {
+        const n = String(r.notes || '').trim();
+        if (n && !uniqueNotes.some(existing => existing.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr'))) {
+          uniqueNotes.push(n);
+        }
+      }
+      primary.notes = uniqueNotes.join(' | ');
+
+      return { primary, duplicatesToDelete: others };
+    }
+
+    function findDuplicateClusters(sourceList) {
+      const visited = new Set();
+      const clusters = [];
+
+      for (let i = 0; i < sourceList.length; i++) {
+        if (visited.has(sourceList[i].id)) continue;
+        const base = sourceList[i];
+        const baseAddrKey = canonicalizeStreetText(base.addr);
+        const baseUnitKey = canonicalizeStreetText(base.unitLabel);
+
+        const cluster = [base];
+        visited.add(base.id);
+
+        for (let j = i + 1; j < sourceList.length; j++) {
+          const candidate = sourceList[j];
+          if (visited.has(candidate.id)) continue;
+          if (isSameAddressRecord(base, candidate, baseAddrKey, baseUnitKey)) {
+            cluster.push(candidate);
+            visited.add(candidate.id);
+          }
+        }
+
+        if (cluster.length > 1) {
+          clusters.push(cluster);
+        }
+      }
+
+      return clusters;
     }
 
     function formatDuplicateDetails(duplicate) {
@@ -2317,9 +2458,9 @@
     }
 
     function findHistoryN1Match(addrText) {
-      const clean = String(addrText || '').trim().toLocaleLowerCase('fr');
-      if (!clean || !historyN1Records.length) return null;
-      return historyN1Records.find(h => String(h.addr || '').trim().toLocaleLowerCase('fr') === clean) || null;
+      const cleanKey = canonicalizeStreetText(addrText);
+      if (!cleanKey || !historyN1Records.length) return null;
+      return historyN1Records.find(h => canonicalizeStreetText(h.addr) === cleanKey) || null;
     }
 
     function refreshN1MatchBox() {
@@ -3812,7 +3953,7 @@
         }
 
         await ensureSectorExists(targetSector);
-        const existingSet = new Set(allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel)));
+        const knownPool = [...allCloudRecords];
         const toAdd = [];
         let addedCount = 0;
 
@@ -3820,9 +3961,6 @@
           const f = features[i];
           const label = String(f.properties?.label || '').trim();
           if (!label) continue;
-          const key = normalizeAddressKey(label, '');
-          if (existingSet.has(key)) continue;
-          existingSet.add(key);
 
           const [lon, lat] = f.geometry?.coordinates || [null, null];
           const detectedZone = detectSectorFromCoords(lat, lon);
@@ -3844,6 +3982,14 @@
             lat: Number.isFinite(lat) ? lat : null,
             lon: Number.isFinite(lon) ? lon : null
           };
+
+          const itemAddrKey = canonicalizeStreetText(item.addr);
+          const itemUnitKey = canonicalizeStreetText(item.unitLabel);
+          if (knownPool.some(existing => isSameAddressRecord(item, existing, itemAddrKey, itemUnitKey))) {
+            continue;
+          }
+
+          knownPool.push(item);
           records.push(item);
           allCloudRecords.push(item);
           toAdd.push({ id: item.id, data: item });
@@ -3928,9 +4074,7 @@
         if (colIdx.addr < 0) colIdx.addr = 0;
         const dataLines = hasHeaderRow ? lines.slice(1) : lines;
 
-        const existingSet = new Set(
-          allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel))
-        );
+        const knownPool = [...allCloudRecords];
         const sectorsToEnsure = new Set(fallbackSector ? [fallbackSector] : []);
         const toAdd = [];
         let skippedDup = 0;
@@ -3941,12 +4085,6 @@
           if (!addr) continue;
 
           const unitLabel = colIdx.unit >= 0 ? String(cells[colIdx.unit] || '').trim() : '';
-          const key = normalizeAddressKey(addr, unitLabel);
-          if (existingSet.has(key)) {
-            skippedDup++;
-            continue;
-          }
-          existingSet.add(key);
 
           let lat = colIdx.lat >= 0 ? Number(String(cells[colIdx.lat] || '').replace(',', '.')) : null;
           let lon = colIdx.lon >= 0 ? Number(String(cells[colIdx.lon] || '').replace(',', '.')) : null;
@@ -3993,6 +4131,14 @@
             lon
           };
 
+          const itemAddrKey = canonicalizeStreetText(item.addr);
+          const itemUnitKey = canonicalizeStreetText(item.unitLabel);
+          if (knownPool.some(existing => isSameAddressRecord(item, existing, itemAddrKey, itemUnitKey))) {
+            skippedDup++;
+            continue;
+          }
+
+          knownPool.push(item);
           records.push(item);
           allCloudRecords.push(item);
           toAdd.push({ id: item.id, data: item });
@@ -4320,16 +4466,6 @@
         ? (editing?.unitLabel || '')
         : $('unitLabel').value.trim();
 
-      const duplicate = await findExistingAddressInDatabase(addr, unitLabel, editing ? editing.id : null);
-      if (duplicate) {
-        const details = formatDuplicateDetails(duplicate);
-        const inlineSummary = `Doublon bloqué — déjà saisie par ${duplicate.pompierNom || duplicate.pompierId || 'un pompier'} · Statut : ${labels[duplicate.status] || duplicate.status || 'inconnu'} · Date : ${duplicate.date || '—'}.`;
-        const popupMessage = `Doublon détecté : cette adresse est déjà enregistrée. Écriture bloquée.\n\n${details}`;
-        say(inlineSummary);
-        alert(popupMessage);
-        return;
-      }
-
       let lat = editing ? editing.lat : (lastGPS ? lastGPS.lat : null);
       let lon = editing ? editing.lon : (lastGPS ? lastGPS.lon : null);
 
@@ -4339,6 +4475,21 @@
           lat = geo.lat;
           lon = geo.lon;
         }
+      }
+
+      const duplicate = await findExistingAddressInDatabase(
+        addr,
+        unitLabel,
+        editing ? editing.id : null,
+        { lat, lon }
+      );
+      if (duplicate) {
+        const details = formatDuplicateDetails(duplicate);
+        const inlineSummary = `Doublon bloqué — déjà saisie par ${duplicate.pompierNom || duplicate.pompierId || 'un pompier'} · Statut : ${labels[duplicate.status] || duplicate.status || 'inconnu'} · Date : ${duplicate.date || '—'}.`;
+        const popupMessage = `Doublon détecté : cette adresse est déjà enregistrée. Écriture bloquée.\n\n${details}`;
+        say(inlineSummary);
+        alert(popupMessage);
+        return;
       }
 
       const detectedZone = detectSectorFromCoords(lat, lon);
@@ -4586,6 +4737,94 @@
       saveLocalSnapshot();
       render();
       say(`${allCloudRecords.length} fiche(s) archivée(s) en N-1.`);
+    });
+
+    $('dedupeRecordsBtn')?.addEventListener('click', async () => {
+      if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
+      if (!allCloudRecords.length) return say('Aucune fiche à analyser.');
+
+      const clusters = findDuplicateClusters(allCloudRecords);
+      if (!clusters.length) {
+        return say('Aucun doublon détecté parmi les adresses enregistrées.');
+      }
+
+      const totalExtra = clusters.reduce((sum, grp) => sum + (grp.length - 1), 0);
+      if (!confirm(
+        `${clusters.length} groupe(s) de doublons détecté(s) (${totalExtra} fiche(s) en trop).\n\n` +
+        `Voulez-vous fusionner automatiquement chaque groupe en conservant les informations les plus complètes ?\n` +
+        `(Pensez à exporter une sauvegarde JSON avant si besoin.)`
+      )) {
+        return;
+      }
+
+      $('dedupeRecordsBtn').disabled = true;
+      say('Fusion des doublons en cours…');
+
+      try {
+        const updatedById = new Map();
+        const deletedIds = new Set();
+
+        for (const group of clusters) {
+          const { primary, duplicatesToDelete } = mergeDuplicateGroup(group);
+          updatedById.set(primary.id, primary);
+          for (const dup of duplicatesToDelete) {
+            if (dup.id !== primary.id) {
+              deletedIds.add(dup.id);
+            }
+          }
+        }
+
+        const nextAll = allCloudRecords
+          .filter(r => !deletedIds.has(r.id))
+          .map(r => updatedById.get(r.id) || r);
+
+        allCloudRecords = nextAll;
+        records = nextAll.filter(r => r.pompierId === currentUser.id);
+        saveLocalSnapshot();
+
+        const updatesList = Array.from(updatedById.values());
+        const deletesList = Array.from(deletedIds);
+
+        if (navigator.onLine === false) {
+          if (updatesList.length) {
+            enqueueOperation({
+              type: 'batchSet',
+              col: 'records',
+              items: updatesList.map(item => ({ id: item.id, data: item })),
+              key: 'dedupe_batch_set_' + Date.now()
+            });
+          }
+          if (deletesList.length) {
+            enqueueOperation({
+              type: 'batchDelete',
+              col: 'records',
+              ids: deletesList,
+              key: 'dedupe_batch_del_' + Date.now()
+            });
+          }
+        } else {
+          const ops = [
+            ...updatesList.map(item => ({ op: 'set', id: item.id, data: item })),
+            ...deletesList.map(id => ({ op: 'delete', id }))
+          ];
+          for (let i = 0; i < ops.length; i += 400) {
+            const chunk = ops.slice(i, i + 400);
+            const batch = writeBatch(db);
+            chunk.forEach(entry => {
+              if (entry.op === 'set') batch.set(doc(db, 'records', entry.id), entry.data);
+              else batch.delete(doc(db, 'records', entry.id));
+            });
+            await batch.commit();
+          }
+        }
+
+        render();
+        say(`${clusters.length} groupe(s) fusionné(s), ${deletedIds.size} doublon(s) supprimé(s).`);
+      } catch (err) {
+        say('Erreur lors de la fusion des doublons : ' + err.message);
+      } finally {
+        $('dedupeRecordsBtn').disabled = false;
+      }
     });
 
     $('restore').addEventListener('change', async e => {
