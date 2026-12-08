@@ -395,14 +395,14 @@
 
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
       margin: 12px 0;
     }
     .tabs button {
       min-height: 46px;
-      padding: 10px 8px;
-      font-size: .88rem;
+      padding: 8px 4px;
+      font-size: .8rem;
       font-weight: 700;
       line-height: 1.2;
       border-radius: 14px;
@@ -511,6 +511,10 @@
       .topbar-actions {
         display: flex;
         width: auto;
+      }
+      .tabs button {
+        font-size: .88rem;
+        padding: 10px 8px;
       }
       .list-heading {
         flex-direction: row;
@@ -672,6 +676,7 @@
         <button id="dashboardTab" class="active" type="button">📊 Tableau de bord</button>
         <button id="homeTab" type="button">📋 Gestion</button>
         <button id="mapTab" type="button">🗺️ Carte</button>
+        <button id="memberCardTab" type="button">🪪 Ma Carte SP</button>
       </nav>
 
       <!-- ONGLET 1 (PAR DÉFAUT) : TABLEAUX DE BORD -->
@@ -746,8 +751,8 @@
       <!-- ONGLET 2 : GESTION DES ADRESSES -->
       <div id="homeView" class="hidden">
         <section class="panel admin-only" id="adminSectorsPanel">
-          <h2>Secteurs de tournées & préchargement BAN</h2>
-          <p class="muted">Ajoutez un secteur ou préchargez automatiquement les adresses BAN d'une zone tracée sur la carte.</p>
+          <h2>Secteurs de tournées, préchargement & import CSV</h2>
+          <p class="muted">Ajoutez un secteur, préchargez des adresses (max. 25) depuis la Base Adresse Nationale ou importez un fichier CSV d'un secteur.</p>
 
           <form id="sectorForm" class="row" style="align-items:flex-end">
             <div>
@@ -760,18 +765,33 @@
           </form>
 
           <div class="admin-subbox" style="margin-top:12px">
-            <label for="preloadZoneSelect" style="margin-top:0">Préchargement des adresses BAN d'une zone tracée sur la carte</label>
+            <label for="preloadQuery" style="margin-top:0">Préchargement rapide d'adresses (commune, rue ou lieu-dit)</label>
             <div class="row" style="align-items:flex-end">
               <div>
-                <select id="preloadZoneSelect" aria-label="Zone tracée à précharger">
-                  <option value="">Aucune zone tracée sur la carte</option>
-                </select>
+                <input id="preloadQuery" placeholder="Ex. Rue des Écoles Plouëc-du-Trieux">
               </div>
               <div>
-                <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger la zone (BAN)</button>
+                <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger</button>
               </div>
             </div>
             <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
+          </div>
+
+          <div class="admin-subbox" style="margin-top:12px">
+            <label for="csvSectorImportInput" style="margin-top:0">Import CSV d'un secteur (Admin)</label>
+            <div class="row" style="align-items:flex-end">
+              <div>
+                <label for="csvImportSectorSelect" style="margin-top:4px">Secteur cible</label>
+                <select id="csvImportSectorSelect"></select>
+              </div>
+              <div>
+                <label for="csvSectorImportInput" style="margin-top:4px">Fichier CSV (.csv, .txt)</label>
+                <input id="csvSectorImportInput" type="file" accept=".csv,.txt,text/csv">
+              </div>
+            </div>
+            <p class="muted" id="csvImportStatus" style="margin:6px 0 0">
+              Colonnes reconnues : <code>adresse</code> (obligatoire), <code>lot</code>/<code>appartement</code>, <code>secteur</code>, <code>statut</code>, <code>calendriers</code>, <code>don</code>, <code>paiement</code>, <code>observations</code>, <code>lat</code>, <code>lon</code> (ou 1 seule colonne d'adresses).
+            </p>
           </div>
 
           <div id="sectorsChips" class="breakdown"></div>
@@ -895,14 +915,6 @@
                   <option value="absent">Absents</option>
                   <option value="repass">Repasses planifiées</option>
                   <option value="refused">Refus</option>
-                </select>
-              </div>
-              <div>
-                <label for="sortOrder">Trier les adresses</label>
-                <select id="sortOrder">
-                  <option value="street_num">Rue puis numéros (1, 2, 3…)</option>
-                  <option value="street_parity">Rue puis pairs / impairs (2, 4… puis 1, 3…)</option>
-                  <option value="alpha">Ordre alphabétique (texte complet)</option>
                 </select>
               </div>
               <div class="global-view" id="adminSectorFilterWrap">
@@ -1096,9 +1108,7 @@
 
           <div class="row" style="margin-top:8px">
             <button type="button" id="centerZoneBtn">🎯 Recentrer sur la zone active</button>
-            <button type="button" id="liveGpsBtn" aria-pressed="false">📡 Ma position en direct</button>
           </div>
-          <p class="muted" id="liveGpsStatus" style="margin:6px 0 0"></p>
 
           <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
             <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
@@ -1131,8 +1141,86 @@
             <span>🔴 Absent</span>
             <span>⚫ Refus</span>
             <span>🔷 Zone de secteur</span>
-            <span>🔵 Ma position</span>
           </div>
+        </section>
+      </div>
+
+      <!-- ONGLET 4 : MA CARTE ADHÉRENT SP -->
+      <div id="memberCardView" class="hidden">
+        <section class="panel">
+          <h2>🪪 Ma carte Sapeurs-Pompiers de France</h2>
+          <p class="muted">Importez votre carte fédérale (PDF ou image) pour enregistrer vos informations d'adhérent et la présenter rapidement pendant la tournée.</p>
+
+          <div class="admin-subbox">
+            <label for="memberCardFileInput" style="margin-top:0">Importer le fichier de carte (.pdf, .jpg, .png)</label>
+            <input id="memberCardFileInput" type="file" accept=".pdf,application/pdf,image/*">
+            <p class="muted" id="memberCardImportStatus" style="margin:6px 0 0">Aucun fichier importé pour le moment.</p>
+          </div>
+
+          <div id="memberCardPreviewBox" class="hidden" style="margin:12px 0">
+            <div class="sector-card" style="background:linear-gradient(135deg,#fff,#fef2f2);border-color:#fca5a5">
+              <div class="sector-card-head">
+                <strong id="cardPreviewTitle">🚒 Carte Sapeurs-Pompiers de France</strong>
+                <span class="pill" id="cardPreviewYear">—</span>
+              </div>
+              <div class="sector-metrics" id="cardPreviewDetails"></div>
+              <div id="cardPreviewCanvasWrap" style="margin-top:10px;text-align:center"></div>
+              <div class="row" style="margin-top:10px">
+                <button type="button" id="downloadMemberCardBtn">📥 Télécharger / Ouvrir le fichier</button>
+                <button type="button" id="deleteMemberCardBtn">🗑️ Supprimer ma carte</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="memberCardForm">
+            <div class="row">
+              <div>
+                <label for="cardAdherentNum">N° Adhérent</label>
+                <input id="cardAdherentNum" placeholder="Ex. 2013342785">
+              </div>
+              <div>
+                <label for="cardYear">Année de validité</label>
+                <input id="cardYear" placeholder="Ex. 2026">
+              </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label for="cardGrade">Grade</label>
+                <input id="cardGrade" placeholder="Ex. Caporal-chef">
+              </div>
+              <div>
+                <label for="cardFullName">Nom & Prénom</label>
+                <input id="cardFullName" placeholder="Ex. LE BORGNE ALEXIS">
+              </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label for="cardStatus">Statut</label>
+                <input id="cardStatus" placeholder="Ex. Volontaire / Professionnel">
+              </div>
+              <div>
+                <label for="cardBirthDate">Date de naissance</label>
+                <input id="cardBirthDate" placeholder="Ex. 16/09/1997">
+              </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label for="cardCis">Centre d'Incendie et de Secours (CIS)</label>
+                <input id="cardCis" placeholder="Ex. 022 - PONTRIEUX">
+              </div>
+              <div>
+                <label for="cardUdsp">Union Départementale (UDSP)</label>
+                <input id="cardUdsp" placeholder="Ex. UDSP 022 - Côtes-d'Armor">
+              </div>
+            </div>
+
+            <div class="row" style="margin-top:12px">
+              <button class="primary" type="submit">Enregistrer les infos de ma carte</button>
+            </div>
+          </form>
         </section>
       </div>
 
@@ -1141,6 +1229,7 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
@@ -1166,6 +1255,11 @@
     } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
     const $ = id => document.getElementById(id);
+
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
 
     const firebaseConfig = {
       apiKey: "AIzaSyC-qQd3NLunx5JN9S1C_7GXlhCdFnWwSdc",
@@ -1194,6 +1288,7 @@
     const LAST_ACTIVITY_KEY = 'calendriers_pompiers_last_activity_v1';
     const OFFLINE_CACHE_KEY = 'calendriers_pompiers_offline_cache_v1';
     const PENDING_QUEUE_KEY = 'calendriers_pompiers_pending_queue_v1';
+    const MEMBER_CARD_FILE_STORAGE_PREFIX = 'calendriers_pompiers_member_card_file_';
     const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
     const WARNING_BEFORE_MS = 60 * 1000;
     const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000;
@@ -1253,34 +1348,11 @@
     let draftMarkers = null;
     let isDrawingZone = false;
     let draftPoints = [];
-    let liveGpsWatchId = null;
-    let liveGpsMarker = null;
-    let liveGpsAccuracyCircle = null;
-    let liveGpsHasCentered = false;
 
     const isAdmin = () => !!currentUser && currentUser.role === 'admin';
     const isBureauAmicale = user => !!user && user.bureauAmicale === true;
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
-    function sameSectorName(a, b) {
-      const na = String(a || '').trim().toLocaleLowerCase('fr');
-      const nb = String(b || '').trim().toLocaleLowerCase('fr');
-      return Boolean(na && nb && na === nb);
-    }
-
-    function belongsToUserTour(item) {
-      if (!currentUser || !item) return false;
-      if (item.pompierId === currentUser.id) return true;
-      const matSlug = normalizeMatriculeSlug(currentUser.matricule);
-      if (matSlug && (item.pompierId === matSlug || item.pompierId === `mat_${matSlug}`)) {
-        return true;
-      }
-      if (!isAdmin() && !item.pompierId && sameSectorName(item.sector, currentUser.sector)) {
-        return true;
-      }
-      return false;
-    }
-
-    const canEditRecord = item => !!currentUser && belongsToUserTour(item);
+    const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
 
     function getDefaultCampaignEndIso() {
@@ -1507,14 +1579,17 @@
       const isHome = tabName === 'home';
       const isDash = tabName === 'dashboard';
       const isMap = tabName === 'map';
+      const isCard = tabName === 'memberCard';
 
       $('homeView').classList.toggle('hidden', !isHome);
       $('dashboardView').classList.toggle('hidden', !isDash);
       $('mapView').classList.toggle('hidden', !isMap);
+      $('memberCardView').classList.toggle('hidden', !isCard);
 
       $('homeTab').classList.toggle('active', isHome);
       $('dashboardTab').classList.toggle('active', isDash);
       $('mapTab').classList.toggle('active', isMap);
+      $('memberCardTab').classList.toggle('active', isCard);
 
       if (isMap) {
         initMapIfNeeded();
@@ -1524,6 +1599,8 @@
             renderMap();
           });
         }
+      } else if (isCard) {
+        renderMemberCardPreview();
       }
     }
 
@@ -1870,6 +1947,90 @@
       }
 
       return '';
+    }
+
+    function parseSpCardText(rawText) {
+      const lines = String(rawText || '')
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+      const joined = lines.join('\n');
+
+      const adherentMatch = joined.match(/N°\s*Adh[ée]rent\s*:?\s*([0-9]{6,15})/i) || joined.match(/\b(\d{8,12})\b/);
+      const birthMatch = joined.match(/\b(\d{2}\/\d{2}\/\d{4})\b/);
+      const yearMatch = joined.match(/\b(20\d{2})\b/);
+      const cisMatch = joined.match(/\b(\d{3}\s*-\s*[A-ZÀ-Ÿ0-9' -]{2,})\b/);
+      const udspMatch = joined.match(/\b(UDSP\s*\d{2,3})\b/i);
+      const statutMatch = joined.match(/\b(Volontaire|Professionnel|JSP|Ancien)\b/i);
+      const gradeMatch = joined.match(/\b(Sapeur|Caporal-chef|Caporal|Sergent-chef|Sergent|Adjudant-chef|Adjudant|Lieutenant|Capitaine|Commandant|Lieutenant-colonel|Colonel)\b/i);
+
+      let fullName = '';
+      if (gradeMatch) {
+        const gIdx = lines.findIndex(l => l.toLowerCase().includes(gradeMatch[1].toLowerCase()));
+        if (gIdx >= 0 && lines[gIdx + 1]) {
+          fullName = lines[gIdx + 1];
+        }
+      }
+
+      return {
+        adherentNum: adherentMatch ? adherentMatch[1].trim() : '',
+        year: yearMatch ? yearMatch[1].trim() : String(new Date().getFullYear()),
+        grade: gradeMatch ? gradeMatch[1].trim() : '',
+        fullName: fullName.trim(),
+        status: statutMatch ? statutMatch[1].trim() : '',
+        birthDate: birthMatch ? birthMatch[1].trim() : '',
+        cis: cisMatch ? cisMatch[1].trim() : '',
+        udsp: udspMatch ? udspMatch[1].toUpperCase().trim() : ''
+      };
+    }
+
+    function fillMemberCardForm(cardData = {}) {
+      if (!$('cardAdherentNum')) return;
+      $('cardAdherentNum').value = cardData.adherentNum || '';
+      $('cardYear').value = cardData.year || '';
+      $('cardGrade').value = cardData.grade || '';
+      $('cardFullName').value = cardData.fullName || '';
+      $('cardStatus').value = cardData.status || '';
+      $('cardBirthDate').value = cardData.birthDate || '';
+      $('cardCis').value = cardData.cis || '';
+      $('cardUdsp').value = cardData.udsp || '';
+    }
+
+    function renderMemberCardPreview() {
+      if (!currentUser || !$('memberCardPreviewBox')) return;
+      const card = currentUser.memberCard || null;
+      const fileDataUrl = localStorage.getItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id) || '';
+      const hasAnyData = Boolean(card && (card.adherentNum || card.fullName || card.cis)) || Boolean(fileDataUrl);
+
+      $('memberCardPreviewBox').classList.toggle('hidden', !hasAnyData);
+      if (!hasAnyData) return;
+
+      $('cardPreviewTitle').textContent = `🚒 ${card?.grade ? card.grade + ' ' : ''}${card?.fullName || currentUser.name}`;
+      $('cardPreviewYear').textContent = card?.year ? `Carte ${card.year}` : 'Carte SP';
+      $('cardPreviewDetails').innerHTML = [
+        card?.adherentNum ? `<strong>N° Adhérent :</strong> ${esc(card.adherentNum)}` : '',
+        card?.status ? `<strong>Statut :</strong> ${esc(card.status)}` : '',
+        card?.birthDate ? `<strong>Né(e) le :</strong> ${esc(card.birthDate)}` : '',
+        card?.cis ? `<strong>CIS :</strong> ${esc(card.cis)}` : '',
+        card?.udsp ? `<strong>Union :</strong> ${esc(card.udsp)}` : ''
+      ].filter(Boolean).join('<br>');
+
+      const wrap = $('cardPreviewCanvasWrap');
+      wrap.innerHTML = '';
+      if (fileDataUrl.startsWith('data:image/')) {
+        const img = document.createElement('img');
+        img.src = fileDataUrl;
+        img.alt = 'Aperçu carte adhérent';
+        img.style.maxWidth = '100%';
+        img.style.borderRadius = '12px';
+        img.style.border = '1px solid #e7e0d6';
+        wrap.appendChild(img);
+      } else if (fileDataUrl.startsWith('data:application/pdf')) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = '📄 Fichier PDF original enregistré localement sur cet appareil.';
+        wrap.appendChild(p);
+      }
     }
 
     function updateNetworkBadge() {
@@ -2271,7 +2432,8 @@
           name: u.name || fallbackData.name || fbUser.email?.split('@')[0] || 'Pompier',
           role: u.role === 'admin' ? 'admin' : 'user',
           bureauAmicale: u.bureauAmicale === true,
-          sector: String(u.sector || '').trim()
+          sector: String(u.sector || '').trim(),
+          memberCard: u.memberCard || null
         };
       }
 
@@ -2286,7 +2448,8 @@
         name: String(legData.name || fallbackData.name || derivedMatricule).trim(),
         role: legData.role === 'admin' || fallbackData.role === 'admin' ? 'admin' : 'user',
         bureauAmicale: legData.bureauAmicale === true || fallbackData.bureauAmicale === true,
-        sector: String(legData.sector || fallbackData.sector || '').trim()
+        sector: String(legData.sector || fallbackData.sector || '').trim(),
+        memberCard: legData.memberCard || null
       };
 
       await setDoc(userRef, profile);
@@ -2311,7 +2474,8 @@
             name: u.name || idVal,
             role: u.role === 'admin' ? 'admin' : 'user',
             bureauAmicale: u.bureauAmicale === true,
-            sector: String(u.sector || '').trim()
+            sector: String(u.sector || '').trim(),
+            memberCard: u.memberCard || null
           });
         });
         if (list.length > 0) users = list;
@@ -2331,7 +2495,8 @@
         name: userObj.name,
         role: userObj.role === 'admin' ? 'admin' : 'user',
         bureauAmicale: userObj.bureauAmicale === true,
-        sector: String(userObj.sector || '').trim()
+        sector: String(userObj.sector || '').trim(),
+        memberCard: userObj.memberCard || null
       };
       saveLocalSnapshot();
       return syncDocOrQueue('users', userObj.id, payload, `users/${userObj.id}`);
@@ -2421,7 +2586,12 @@
       await loadHistoryN1FromCloud();
 
       const updatedSelf = users.find(u => u.id === currentUser.id);
-      if (updatedSelf) currentUser = updatedSelf;
+      if (updatedSelf) {
+        if (!updatedSelf.memberCard && currentUser.memberCard) {
+          updatedSelf.memberCard = currentUser.memberCard;
+        }
+        currentUser = updatedSelf;
+      }
 
       try {
         const userTargetSnap = await getDoc(doc(db, 'userTargets', currentUser.id));
@@ -2444,11 +2614,11 @@
         const allList = [];
         allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
         allCloudRecords = allList;
-        records = allList.filter(belongsToUserTour);
+        records = allList.filter(item => item.pompierId === currentUser.id);
         saveLocalSnapshot();
       } catch (_) {
         loadLocalSnapshot();
-        records = allCloudRecords.filter(belongsToUserTour);
+        records = allCloudRecords.filter(item => item.pompierId === currentUser.id);
       }
     }
 
@@ -2572,15 +2742,7 @@
       });
 
       sourceRecords.forEach(item => {
-        if (!item.pompierId) {
-          totalAddresses += 1;
-          if (item.status === 'done') totalDone += 1;
-          if (item.status === 'absent') totalAbsent += 1;
-          totalQty += Number(item.qty || 0);
-          totalDon += Number(item.don || 0);
-          return;
-        }
-        const pid = item.pompierId;
+        const pid = item.pompierId || 'inconnu';
         if (!userMap.has(pid)) {
           userMap.set(pid, {
             id: pid,
@@ -2675,6 +2837,14 @@
         ? sectors.map(name => `<span class="breakdown-chip">📍 <strong>${esc(name)}</strong></span>`).join('')
         : '<span class="muted">Aucun secteur enregistré.</span>';
 
+      const prevCsvSec = $('csvImportSectorSelect').value;
+      $('csvImportSectorSelect').innerHTML = knownNames.length
+        ? knownNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('')
+        : '<option value="">Nouveau secteur (depuis nom de fichier)</option>';
+      if (Array.from($('csvImportSectorSelect').options).some(o => o.value === prevCsvSec)) {
+        $('csvImportSectorSelect').value = prevCsvSec;
+      }
+
       const prevZoneSec = $('zoneSectorSelect').value;
       $('zoneSectorSelect').innerHTML = knownNames.length
         ? knownNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('')
@@ -2696,17 +2866,6 @@
       }
       if (Array.from($('zoneFilter').options).some(o => o.value === prevListZone)) {
         $('zoneFilter').value = prevListZone;
-      }
-
-      const preloadZoneSel = $('preloadZoneSelect');
-      if (preloadZoneSel) {
-        const prevPreloadZone = preloadZoneSel.value;
-        preloadZoneSel.innerHTML = sectorZones.length
-          ? sectorZones.map(z => `<option value="${esc(z.sectorName)}">${esc(z.sectorName)}</option>`).join('')
-          : '<option value="">Aucune zone tracée sur la carte</option>';
-        if (Array.from(preloadZoneSel.options).some(o => o.value === prevPreloadZone)) {
-          preloadZoneSel.value = prevPreloadZone;
-        }
       }
 
       const prevNewUserSector = $('newUserSector').value;
@@ -2742,7 +2901,6 @@
     function resetUiToLogin(reason = '') {
       stopInactivityWatcher();
       stopCampaignCountdownWatcher();
-      stopLiveGpsTracking();
       resetZoneDraftState();
       currentUser = null;
       records = [];
@@ -2785,6 +2943,8 @@
       startCampaignCountdownWatcher();
       await seedSectorsIfNeeded();
       await syncAllCloudData();
+      fillMemberCardForm(currentUser.memberCard || {});
+      renderMemberCardPreview();
       resetForm();
       setActiveTab('dashboard');
       render();
@@ -2925,50 +3085,6 @@
           map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
         }
       }
-    }
-
-    function parseStreetAddress(addr) {
-      const full = String(addr || '').trim();
-      const commaIdx = full.indexOf(',');
-      const head = (commaIdx >= 0 ? full.slice(0, commaIdx) : full).trim();
-      const tail = (commaIdx >= 0 ? full.slice(commaIdx + 1) : '').trim();
-      const match = head.match(/^(\d+)\s*(bis|ter|quater|[a-z](?=\s|$))?\s*,?\s*(.*)$/i);
-      if (match) {
-        return {
-          street: (match[3] || head).trim().toLocaleLowerCase('fr'),
-          num: Number(match[1]),
-          suffix: (match[2] || '').trim().toLocaleLowerCase('fr'),
-          city: tail.toLocaleLowerCase('fr')
-        };
-      }
-      return {
-        street: head.toLocaleLowerCase('fr'),
-        num: Infinity,
-        suffix: '',
-        city: tail.toLocaleLowerCase('fr')
-      };
-    }
-
-    function compareRecordsBySortOrder(a, b, sortOrder) {
-      if (sortOrder === 'alpha') {
-        return a.addr.localeCompare(b.addr, 'fr') ||
-          String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr', { numeric: true, sensitivity: 'base' });
-      }
-      const pa = parseStreetAddress(a.addr);
-      const pb = parseStreetAddress(b.addr);
-      const streetCmp = pa.street.localeCompare(pb.street, 'fr', { numeric: true, sensitivity: 'base' });
-      if (streetCmp !== 0) return streetCmp;
-      if (sortOrder === 'street_parity') {
-        const parA = Number.isFinite(pa.num) ? (pa.num % 2) : 2;
-        const parB = Number.isFinite(pb.num) ? (pb.num % 2) : 2;
-        if (parA !== parB) return parA - parB;
-      }
-      if (pa.num !== pb.num) return pa.num - pb.num;
-      const sufCmp = pa.suffix.localeCompare(pb.suffix, 'fr');
-      if (sufCmp !== 0) return sufCmp;
-      const cityCmp = pa.city.localeCompare(pb.city, 'fr');
-      if (cityCmp !== 0) return cityCmp;
-      return String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr', { numeric: true, sensitivity: 'base' });
     }
 
     function render() {
@@ -3115,9 +3231,9 @@
             const dbDist = getRecordDistanceMeters(b);
             if (da !== dbDist) return da - dbDist;
           }
-          const sortOrder = $('sortOrder')?.value || 'street_num';
           return (canViewGlobal() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
-            compareRecordsBySortOrder(a, b, sortOrder);
+            a.addr.localeCompare(b.addr, 'fr') ||
+            String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr');
         });
 
       const sectorSuffix = !isAdmin()
@@ -3226,12 +3342,108 @@
           x.lon ?? ''
         ])
       ];
-      return '\ufeff' + rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+      return '\uFEFF' + rows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\n');
     }
 
     $('homeTab').addEventListener('click', () => setActiveTab('home'));
     $('dashboardTab').addEventListener('click', () => setActiveTab('dashboard'));
     $('mapTab').addEventListener('click', () => setActiveTab('map'));
+    $('memberCardTab')?.addEventListener('click', () => setActiveTab('memberCard'));
+
+    $('memberCardFileInput')?.addEventListener('change', async e => {
+      if (!currentUser) return;
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      $('memberCardImportStatus').textContent = 'Lecture de la carte en cours…';
+
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Impossible de lire le fichier.'));
+          reader.readAsDataURL(file);
+        });
+
+        try {
+          localStorage.setItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id, dataUrl);
+        } catch (_) {
+          say('Fichier trop volumineux pour le cache local, mais les champs extraits seront enregistrés.');
+        }
+
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+          if (!window.pdfjsLib) throw new Error('Lecteur PDF non chargé.');
+          const arrayBuffer = await file.arrayBuffer();
+          const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const page = await pdfDoc.getPage(1);
+          const textContent = await page.getTextContent();
+          const extractedText = textContent.items.map(item => item.str).join('\n');
+          const parsed = parseSpCardText(extractedText);
+
+          fillMemberCardForm(parsed);
+          currentUser.memberCard = parsed;
+          await saveUserToCloud(currentUser);
+          renderMemberCardPreview();
+          $('memberCardImportStatus').textContent =
+            `Carte PDF importée (${file.name}). Vérifiez les champs ci-dessous si besoin.`;
+          say('Carte Sapeurs-Pompiers importée et informations extraites.');
+        } else {
+          renderMemberCardPreview();
+          $('memberCardImportStatus').textContent =
+            `Image importée (${file.name}). Complétez les champs ci-dessous puis enregistrez.`;
+          say('Image de carte importée.');
+        }
+      } catch (err) {
+        $('memberCardImportStatus').textContent = 'Erreur import carte : ' + err.message;
+        say('Erreur import carte : ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    $('memberCardForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      currentUser.memberCard = {
+        adherentNum: $('cardAdherentNum').value.trim(),
+        year: $('cardYear').value.trim(),
+        grade: $('cardGrade').value.trim(),
+        fullName: $('cardFullName').value.trim(),
+        status: $('cardStatus').value.trim(),
+        birthDate: $('cardBirthDate').value.trim(),
+        cis: $('cardCis').value.trim(),
+        udsp: $('cardUdsp').value.trim()
+      };
+
+      await saveUserToCloud(currentUser);
+      renderMemberCardPreview();
+      say('Informations de votre carte Sapeurs-Pompiers enregistrées.');
+    });
+
+    $('downloadMemberCardBtn')?.addEventListener('click', () => {
+      if (!currentUser) return;
+      const fileDataUrl = localStorage.getItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id);
+      if (!fileDataUrl) return say('Aucun fichier PDF/image enregistré sur cet appareil.');
+      const a = document.createElement('a');
+      a.href = fileDataUrl;
+      a.download = fileDataUrl.startsWith('data:application/pdf')
+        ? `carte_sp_${currentUser.memberCard?.year || '2026'}.pdf`
+        : `carte_sp_${currentUser.memberCard?.year || '2026'}.png`;
+      a.click();
+    });
+
+    $('deleteMemberCardBtn')?.addEventListener('click', async () => {
+      if (!currentUser) return;
+      if (!confirm('Supprimer votre carte enregistrée ?')) return;
+      localStorage.removeItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id);
+      delete currentUser.memberCard;
+      await saveUserToCloud(currentUser);
+      $('memberCardForm').reset();
+      renderMemberCardPreview();
+      $('memberCardImportStatus').textContent = 'Carte supprimée.';
+      say('Carte supprimée.');
+    });
 
     $('centerZoneBtn')?.addEventListener('click', () => {
       const activeZone = getActiveZoneName();
@@ -3243,117 +3455,6 @@
       }
       focusZoneOnMap(activeZone);
       say(`Carte recentrée sur la zone « ${activeZone} ».`);
-    });
-
-    function updateLiveGpsUi(active, statusText = '') {
-      const btn = $('liveGpsBtn');
-      const statusEl = $('liveGpsStatus');
-      if (btn) {
-        btn.classList.toggle('active-sort', active);
-        btn.setAttribute('aria-pressed', String(active));
-        btn.textContent = active ? '📡 Arrêter ma position' : '📡 Ma position en direct';
-      }
-      if (statusEl) {
-        statusEl.textContent = statusText;
-      }
-    }
-
-    function stopLiveGpsTracking(statusText = '') {
-      if (liveGpsWatchId !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(liveGpsWatchId);
-      }
-      liveGpsWatchId = null;
-      liveGpsHasCentered = false;
-      if (map && liveGpsMarker) {
-        map.removeLayer(liveGpsMarker);
-      }
-      if (map && liveGpsAccuracyCircle) {
-        map.removeLayer(liveGpsAccuracyCircle);
-      }
-      liveGpsMarker = null;
-      liveGpsAccuracyCircle = null;
-      updateLiveGpsUi(false, statusText);
-    }
-
-    function startLiveGpsTracking() {
-      if (!navigator.geolocation) {
-        updateLiveGpsUi(false, 'La géolocalisation n’est pas disponible dans ce navigateur.');
-        return say('La géolocalisation n’est pas disponible dans ce navigateur.');
-      }
-      initMapIfNeeded();
-      if (!map || typeof L === 'undefined') {
-        return say('La carte n’est pas encore prête.');
-      }
-      if (liveGpsWatchId !== null) {
-        stopLiveGpsTracking();
-      }
-      liveGpsHasCentered = false;
-      updateLiveGpsUi(true, 'Recherche de votre position GPS en direct…');
-
-      liveGpsWatchId = navigator.geolocation.watchPosition(pos => {
-        const { latitude: lat, longitude: lon, accuracy } = pos.coords;
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-        lastGPS = { lat, lon };
-        const acc = Number.isFinite(accuracy) ? Math.max(5, Math.round(accuracy)) : 0;
-
-        if (!liveGpsAccuracyCircle) {
-          liveGpsAccuracyCircle = L.circle([lat, lon], {
-            radius: acc || 15,
-            color: '#2563eb',
-            fillColor: '#3b82f6',
-            fillOpacity: 0.14,
-            weight: 1,
-            interactive: false
-          }).addTo(map);
-        } else {
-          liveGpsAccuracyCircle.setLatLng([lat, lon]);
-          if (acc) liveGpsAccuracyCircle.setRadius(acc);
-        }
-
-        const popupText = acc ? `Ma position en direct (±${acc} m)` : 'Ma position en direct';
-        if (!liveGpsMarker) {
-          liveGpsMarker = L.circleMarker([lat, lon], {
-            radius: 8,
-            color: '#ffffff',
-            fillColor: '#2563eb',
-            fillOpacity: 1,
-            weight: 3
-          }).addTo(map).bindPopup(popupText);
-        } else {
-          liveGpsMarker.setLatLng([lat, lon]);
-          liveGpsMarker.setPopupContent(popupText);
-        }
-        liveGpsMarker.bringToFront();
-
-        if (!liveGpsHasCentered) {
-          liveGpsHasCentered = true;
-          map.setView([lat, lon], Math.max(map.getZoom() || 15, 16));
-        }
-
-        const accLabel = acc ? ` (±${acc} m)` : '';
-        updateLiveGpsUi(true, `Position GPS en direct : ${lat.toFixed(5)}, ${lon.toFixed(5)}${accLabel}`);
-      }, err => {
-        const msg = err.code === 1
-          ? 'Autorisation GPS refusée : activez la localisation dans votre navigateur.'
-          : (err.code === 3
-            ? 'Délai GPS dépassé : nouvelle tentative en cours…'
-            : 'Impossible de récupérer votre position GPS en direct.');
-        if (err.code === 1) {
-          stopLiveGpsTracking(msg);
-          say(msg);
-        } else {
-          updateLiveGpsUi(true, msg);
-        }
-      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
-    }
-
-    $('liveGpsBtn')?.addEventListener('click', () => {
-      if (liveGpsWatchId !== null) {
-        stopLiveGpsTracking('Suivi GPS en direct arrêté.');
-        say('Suivi de votre position en direct arrêté.');
-      } else {
-        startLiveGpsTracking();
-      }
     });
 
     $('startDrawZoneBtn').addEventListener('click', () => {
@@ -3609,166 +3710,49 @@
       say(`Secteur « ${name} » enregistré.`);
     });
 
-    function resolveSectorOwnerForImport(sectorName) {
-      const nonAdminMatches = users.filter(u =>
-        u.id !== currentUser?.id &&
-        u.role !== 'admin' &&
-        sameSectorName(u.sector, sectorName)
-      );
-      const matching = nonAdminMatches.length
-        ? nonAdminMatches
-        : users.filter(u => u.id !== currentUser?.id && sameSectorName(u.sector, sectorName));
-      if (matching.length === 1) {
-        return { pompierId: matching[0].id, pompierNom: matching[0].name, label: matching[0].name };
-      }
-      if (matching.length > 1) {
-        return {
-          pompierId: '',
-          pompierNom: '',
-          label: matching.map(u => u.name).join(', ')
-        };
-      }
-      return { pompierId: '', pompierNom: '', label: '' };
-    }
-
-    function formatBanWfsAddress(props) {
-      if (!props) return '';
-      const num = [props.numero, props.rep].map(v => String(v || '').trim()).filter(Boolean).join(' ');
-      const voie = String(props.nom_voie || '').trim() || String(props.nom_ld || '').trim();
-      const street = [num, voie].filter(Boolean).join(' ');
-      const city = [String(props.code_postal || '').trim(), String(props.nom_commune || '').trim()].filter(Boolean).join(' ');
-      return [street, city].filter(Boolean).join(', ');
-    }
-
-    async function fetchBanAddressesInZone(zone, onProgress) {
-      let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
-      zone.points.forEach(([lat, lon]) => {
-        const nLat = Number(lat);
-        const nLon = Number(lon);
-        if (nLat < minLat) minLat = nLat;
-        if (nLat > maxLat) maxLat = nLat;
-        if (nLon < minLon) minLon = nLon;
-        if (nLon > maxLon) maxLon = nLon;
-      });
-
-      const pageSize = 1000;
-      const maxFetch = 5000;
-      let startIndex = 0;
-      let totalMatched = null;
-      const insideFeatures = [];
-
-      while (startIndex < maxFetch) {
-        const url =
-          `https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature` +
-          `&TYPENAMES=BAN.DATA.GOUV:ban&OUTPUTFORMAT=application/json&SRSNAME=CRS:84` +
-          `&BBOX=${minLon},${minLat},${maxLon},${maxLat},CRS:84` +
-          `&COUNT=${pageSize}&STARTINDEX=${startIndex}`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`Service BAN indisponible (HTTP ${res.status})`);
-        const data = await res.json();
-        const features = Array.isArray(data.features) ? data.features : [];
-        if (totalMatched === null && Number.isFinite(Number(data.numberMatched))) {
-          totalMatched = Number(data.numberMatched);
-        }
-
-        for (const f of features) {
-          const coords = f.geometry?.coordinates;
-          const lon = Number(coords?.[0] ?? f.properties?.lon);
-          const lat = Number(coords?.[1] ?? f.properties?.lat);
-          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-          if (!isPointInPolygon(lat, lon, zone.points)) continue;
-          const label = formatBanWfsAddress(f.properties);
-          if (!label) continue;
-          insideFeatures.push({ label, lat, lon });
-        }
-
-        startIndex += features.length;
-        if (typeof onProgress === 'function') {
-          onProgress(insideFeatures.length, startIndex, totalMatched);
-        }
-        if (features.length < pageSize) break;
-        if (totalMatched !== null && startIndex >= totalMatched) break;
-      }
-
-      return { insideFeatures, truncated: totalMatched !== null && totalMatched > maxFetch };
-    }
-
     $('preloadBanBtn').addEventListener('click', async () => {
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
-      const selectedZoneName = $('preloadZoneSelect')?.value?.trim();
-      if (!selectedZoneName) {
-        $('preloadStatus').textContent = 'Tracez d’abord une zone de secteur dans l’onglet Carte.';
+      const query = $('preloadQuery').value.trim();
+      if (!query) {
+        $('preloadStatus').textContent = 'Saisissez une commune, une rue ou un lieu-dit.';
         return;
       }
-      const zone = sectorZones.find(z => z.sectorName === selectedZoneName);
-      if (!zone || !Array.isArray(zone.points) || zone.points.length < 3) {
-        $('preloadStatus').textContent = 'Zone introuvable ou invalide.';
-        return;
-      }
-      if (navigator.onLine === false) {
-        $('preloadStatus').textContent = 'Connexion Internet requise pour interroger la Base Adresse Nationale.';
-        return;
-      }
-
-      const targetSector = zone.sectorName;
+      const targetSector = $('sector').value.trim() || String(currentUser?.sector || '').trim() || query;
       $('preloadBanBtn').disabled = true;
-      $('preloadStatus').textContent = `Recherche des adresses BAN dans la zone « ${targetSector} »…`;
+      $('preloadStatus').textContent = 'Chargement…';
 
       try {
-        const { insideFeatures, truncated } = await fetchBanAddressesInZone(zone, (insideCount, fetched, total) => {
-          const totalTxt = total ? `/${total}` : '';
-          $('preloadStatus').textContent = `Analyse BAN en cours (${fetched}${totalTxt} points, ${insideCount} dans la zone)…`;
-        });
-
-        if (!insideFeatures.length) {
-          $('preloadStatus').textContent = `Aucune adresse BAN trouvée dans la zone « ${targetSector} ».`;
-          return;
-        }
-
-        const existingSet = new Set(allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel)));
-        const candidates = [];
-        let duplicatesCount = 0;
-
-        for (const f of insideFeatures) {
-          const key = normalizeAddressKey(f.label, '');
-          if (existingSet.has(key)) {
-            duplicatesCount++;
-            continue;
-          }
-          existingSet.add(key);
-          candidates.push(f);
-        }
-
-        if (!candidates.length) {
-          $('preloadStatus').textContent =
-            `Toutes les adresses BAN de « ${targetSector} » (${duplicatesCount}) sont déjà enregistrées.`;
-          return;
-        }
-
-        const confirmMsg =
-          `${candidates.length} nouvelle(s) adresse(s) BAN trouvée(s) dans la zone « ${targetSector} »` +
-          (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') +
-          (truncated ? ' (limite de 5 000 points atteinte sur la boîte englobante)' : '') +
-          '.\n\nVoulez-vous les importer ?';
-        if (!confirm(confirmMsg)) {
-          $('preloadStatus').textContent = 'Import annulé.';
+        const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=25`);
+        if (!res.ok) throw new Error('Service indisponible');
+        const data = await res.json();
+        const features = data.features || [];
+        if (!features.length) {
+          $('preloadStatus').textContent = 'Aucune adresse trouvée.';
           return;
         }
 
         await ensureSectorExists(targetSector);
-        await loadUsersFromCloud();
-        const owner = resolveSectorOwnerForImport(targetSector);
+        const existingSet = new Set(allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel)));
         const toAdd = [];
-        const baseTs = Date.now();
-        for (let i = 0; i < candidates.length; i++) {
-          const c = candidates[i];
+        let addedCount = 0;
+
+        for (let i = 0; i < features.length; i++) {
+          const f = features[i];
+          const label = String(f.properties?.label || '').trim();
+          if (!label) continue;
+          const key = normalizeAddressKey(label, '');
+          if (existingSet.has(key)) continue;
+          existingSet.add(key);
+
+          const [lon, lat] = f.geometry?.coordinates || [null, null];
+          const detectedZone = detectSectorFromCoords(lat, lon);
           const item = {
-            id: 'ban_' + baseTs + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-            pompierId: owner.pompierId,
-            pompierNom: owner.pompierNom,
-            addr: c.label,
+            id: 'ban_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            pompierId: currentUser.id,
+            pompierNom: currentUser.name,
+            addr: label,
             unitLabel: '',
-            sector: targetSector,
+            sector: detectedZone || targetSector,
             date: today(),
             status: 'todo',
             repassDate: '',
@@ -3777,76 +3761,206 @@
             don: 0,
             paymentMethod: 'cash',
             notes: '',
-            lat: c.lat,
-            lon: c.lon
+            lat: Number.isFinite(lat) ? lat : null,
+            lon: Number.isFinite(lon) ? lon : null
           };
+          records.push(item);
+          allCloudRecords.push(item);
           toAdd.push({ id: item.id, data: item });
+          addedCount++;
         }
 
-        const chunkSize = 400;
-        let savedCloudCount = 0;
-        let queuedOfflineCount = 0;
-        let cloudError = null;
-
-        for (let i = 0; i < toAdd.length; i += chunkSize) {
-          const chunk = toAdd.slice(i, i + chunkSize);
-          try {
-            const batch = writeBatch(db);
-            chunk.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
-            await batch.commit();
-            chunk.forEach(entry => allCloudRecords.push(entry.data));
-            savedCloudCount += chunk.length;
-          } catch (err) {
-            console.error('Erreur Firestore lors du préchargement BAN :', err);
-            if (navigator.onLine === false || err?.code === 'unavailable') {
-              chunk.forEach(entry => {
-                allCloudRecords.push(entry.data);
-                enqueueOperation({
-                  type: 'set',
-                  col: 'records',
-                  id: entry.id,
-                  data: entry.data,
-                  key: `records/${entry.id}`
-                });
-              });
-              queuedOfflineCount += chunk.length;
-            } else {
-              cloudError = err;
-              break;
+        if (toAdd.length > 0) {
+          saveLocalSnapshot();
+          if (navigator.onLine === false) {
+            toAdd.forEach(entry => enqueueOperation({
+              type: 'set',
+              col: 'records',
+              id: entry.id,
+              data: entry.data,
+              key: `records/${entry.id}`
+            }));
+          } else {
+            try {
+              const batch = writeBatch(db);
+              toAdd.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
+              await batch.commit();
+            } catch (_) {
+              toAdd.forEach(entry => enqueueOperation({
+                type: 'set',
+                col: 'records',
+                id: entry.id,
+                data: entry.data,
+                key: `records/${entry.id}`
+              }));
             }
           }
         }
-
-        saveLocalSnapshot();
         render();
-
-        if (cloudError) {
-          const errCode = cloudError.code || 'erreur';
-          const hint = errCode === 'permission-denied'
-            ? ' Vérifiez les règles de sécurité Firestore sur la collection « records » (un Admin doit pouvoir créer des fiches pour un autre pompier).'
-            : '';
-          const errMsg = `Échec de l’enregistrement Firestore (${errCode}) : ${cloudError.message || errCode}.${hint}`;
-          $('preloadStatus').textContent = errMsg;
-          say(errMsg);
-          return;
-        }
-
-        const ownerSuffix = owner.label
-          ? ` → affectées à ${owner.label}`
-          : ' (visibles dès qu’un pompier est affecté à ce secteur)';
-        if (queuedOfflineCount > 0 && savedCloudCount === 0) {
-          $('preloadStatus').textContent =
-            `Hors-ligne : ${queuedOfflineCount} adresse(s) mises en file d’attente locale pour « ${targetSector} »${ownerSuffix}.`;
-        } else {
-          $('preloadStatus').textContent =
-            `${savedCloudCount} adresse(s) BAN enregistrée(s) dans Firestore pour « ${targetSector} »${ownerSuffix}` +
-            (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') + '.';
-        }
-        say(`${savedCloudCount} adresse(s) enregistrée(s) pour « ${targetSector} »${ownerSuffix}.`);
+        $('preloadStatus').textContent = `${addedCount} adresse(s) ajoutée(s) (${targetSector}).`;
       } catch (err) {
         $('preloadStatus').textContent = 'Erreur : ' + err.message;
       } finally {
         $('preloadBanBtn').disabled = false;
+      }
+    });
+
+    $('csvSectorImportInput').addEventListener('change', async e => {
+      if (!isAdmin()) return say('Import CSV réservé aux utilisateurs Admin.');
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const fallbackSector = $('csvImportSectorSelect').value.trim()
+        || $('sector').value.trim()
+        || file.name.replace(/\.[^.]+$/, '').trim();
+
+      $('csvSectorImportInput').disabled = true;
+      $('csvImportStatus').textContent = 'Lecture et import du CSV en cours…';
+
+      try {
+        const rawText = (await file.text()).replace(/^\uFEFF/, '');
+        const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (!lines.length) {
+          $('csvImportStatus').textContent = 'Le fichier CSV est vide.';
+          return;
+        }
+
+        const delim = detectCsvDelimiter(lines[0]);
+        const firstCells = parseCsvLine(lines[0], delim);
+        const normHeaders = firstCells.map(normalizeHeaderKey);
+
+        const addressAliases = ['adresse', 'address', 'addr', 'libelle', 'voie', 'rue', 'adressecomplete'];
+        const hasHeaderRow = normHeaders.some(h => addressAliases.includes(h));
+
+        const colIdx = {
+          addr: hasHeaderRow ? normHeaders.findIndex(h => addressAliases.includes(h)) : 0,
+          unit: hasHeaderRow ? normHeaders.findIndex(h => ['lot', 'appartement', 'appt', 'etage', 'complement', 'unitlabel'].includes(h)) : -1,
+          sector: hasHeaderRow ? normHeaders.findIndex(h => ['secteur', 'sector', 'quartier', 'zone'].includes(h)) : -1,
+          status: hasHeaderRow ? normHeaders.findIndex(h => ['statut', 'status', 'etat'].includes(h)) : -1,
+          qty: hasHeaderRow ? normHeaders.findIndex(h => ['calendriers', 'calendrier', 'qty', 'quantite', 'nb'].includes(h)) : -1,
+          don: hasHeaderRow ? normHeaders.findIndex(h => ['don', 'dons', 'montant', 'euros'].includes(h)) : -1,
+          payment: hasHeaderRow ? normHeaders.findIndex(h => ['paiement', 'payment', 'paymentmethod', 'reglement'].includes(h)) : -1,
+          notes: hasHeaderRow ? normHeaders.findIndex(h => ['observations', 'observation', 'notes', 'note', 'commentaire'].includes(h)) : -1,
+          lat: hasHeaderRow ? normHeaders.findIndex(h => ['lat', 'latitude'].includes(h)) : -1,
+          lon: hasHeaderRow ? normHeaders.findIndex(h => ['lon', 'lng', 'longitude'].includes(h)) : -1
+        };
+
+        if (colIdx.addr < 0) colIdx.addr = 0;
+        const dataLines = hasHeaderRow ? lines.slice(1) : lines;
+
+        const existingSet = new Set(
+          allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel))
+        );
+        const sectorsToEnsure = new Set(fallbackSector ? [fallbackSector] : []);
+        const toAdd = [];
+        let skippedDup = 0;
+
+        for (let i = 0; i < dataLines.length; i++) {
+          const cells = parseCsvLine(dataLines[i], delim);
+          const addr = String(cells[colIdx.addr] || '').trim();
+          if (!addr) continue;
+
+          const unitLabel = colIdx.unit >= 0 ? String(cells[colIdx.unit] || '').trim() : '';
+          const key = normalizeAddressKey(addr, unitLabel);
+          if (existingSet.has(key)) {
+            skippedDup++;
+            continue;
+          }
+          existingSet.add(key);
+
+          let lat = colIdx.lat >= 0 ? Number(String(cells[colIdx.lat] || '').replace(',', '.')) : null;
+          let lon = colIdx.lon >= 0 ? Number(String(cells[colIdx.lon] || '').replace(',', '.')) : null;
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            lat = null;
+            lon = null;
+          }
+
+          if ((lat === null || lon === null) && navigator.onLine !== false) {
+            const geo = await geocodeAddress(addr);
+            if (geo) {
+              lat = geo.lat;
+              lon = geo.lon;
+            }
+          }
+
+          const csvSector = colIdx.sector >= 0 ? String(cells[colIdx.sector] || '').trim() : '';
+          const detectedZone = detectSectorFromCoords(lat, lon);
+          const sector = csvSector || fallbackSector || detectedZone || '';
+          if (sector) sectorsToEnsure.add(sector);
+
+          const qty = colIdx.qty >= 0 ? Math.max(0, Math.floor(Number(cells[colIdx.qty]) || 0)) : 0;
+          const don = colIdx.don >= 0 ? Math.max(0, Number(String(cells[colIdx.don] || '0').replace(',', '.')) || 0) : 0;
+          const status = colIdx.status >= 0 ? mapStatusFromCsv(cells[colIdx.status]) : 'todo';
+          const paymentMethod = colIdx.payment >= 0 ? mapPaymentFromCsv(cells[colIdx.payment]) : 'cash';
+          const notes = colIdx.notes >= 0 ? String(cells[colIdx.notes] || '').trim() : '';
+
+          const item = {
+            id: 'csv_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            pompierId: currentUser.id,
+            pompierNom: currentUser.name,
+            addr,
+            unitLabel,
+            sector,
+            date: today(),
+            status,
+            repassDate: '',
+            repassSlot: '',
+            qty,
+            don,
+            paymentMethod,
+            notes,
+            lat,
+            lon
+          };
+
+          records.push(item);
+          allCloudRecords.push(item);
+          toAdd.push({ id: item.id, data: item });
+        }
+
+        for (const sec of sectorsToEnsure) {
+          await ensureSectorExists(sec);
+        }
+
+        if (toAdd.length > 0) {
+          saveLocalSnapshot();
+          if (navigator.onLine === false) {
+            toAdd.forEach(entry => enqueueOperation({
+              type: 'set',
+              col: 'records',
+              id: entry.id,
+              data: entry.data,
+              key: `records/${entry.id}`
+            }));
+          } else {
+            try {
+              const batch = writeBatch(db);
+              toAdd.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
+              await batch.commit();
+            } catch (_) {
+              toAdd.forEach(entry => enqueueOperation({
+                type: 'set',
+                col: 'records',
+                id: entry.id,
+                data: entry.data,
+                key: `records/${entry.id}`
+              }));
+            }
+          }
+        }
+
+        render();
+        const msg = `${toAdd.length} adresse(s) importée(s)` +
+          (fallbackSector ? ` (${fallbackSector})` : '') +
+          (skippedDup ? ` · ${skippedDup} doublon(s) ignoré(s)` : '') + '.';
+        $('csvImportStatus').textContent = msg;
+        say(msg);
+      } catch (err) {
+        $('csvImportStatus').textContent = 'Erreur import CSV : ' + err.message;
+        say('Erreur import CSV : ' + err.message);
+      } finally {
+        $('csvSectorImportInput').disabled = false;
+        e.target.value = '';
       }
     });
 
@@ -3968,7 +4082,8 @@
           name: legData.name || name,
           role: legData.role === 'admin' ? 'admin' : role,
           bureauAmicale: legData.bureauAmicale === true || bureauAmicale,
-          sector: legData.sector || sector
+          sector: legData.sector || sector,
+          memberCard: null
         };
 
         await saveUserToCloud(newUser);
@@ -4063,6 +4178,8 @@
       $('refreshBtn').disabled = true;
       try {
         await syncAllCloudData();
+        fillMemberCardForm(currentUser.memberCard || {});
+        renderMemberCardPreview();
         render();
         say('Données synchronisées.');
       } catch (err) {
@@ -4183,8 +4300,8 @@
 
       const item = {
         id: editing ? editing.id : ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-        pompierId: editing ? (editing.pompierId || currentUser.id) : currentUser.id,
-        pompierNom: editing ? (editing.pompierNom || currentUser.name) : currentUser.name,
+        pompierId: editing ? editing.pompierId : currentUser.id,
+        pompierNom: editing ? editing.pompierNom : currentUser.name,
         addr,
         unitLabel,
         sector,
@@ -4230,7 +4347,6 @@
 
     $('search').addEventListener('input', render);
     $('filter').addEventListener('change', render);
-    $('sortOrder').addEventListener('change', render);
     $('sectorFilter').addEventListener('change', render);
     $('zoneFilter').addEventListener('change', render);
     $('zoneMode').addEventListener('change', render);
@@ -4281,20 +4397,12 @@
       }
 
       if (action === 'add-cal') {
-        if (!item.pompierId) {
-          item.pompierId = currentUser.id;
-          item.pompierNom = currentUser.name;
-        }
         item.qty = Number(item.qty || 0) + 1;
         if (item.status === 'todo') item.status = 'done';
         await upsertRecordInCloud(item);
         render();
         say(`+1 calendrier ajouté pour ${item.addr}.`);
       } else if (action === 'repass') {
-        if (!item.pompierId) {
-          item.pompierId = currentUser.id;
-          item.pompierNom = currentUser.name;
-        }
         item.status = 'absent';
         if (!item.repassDate) item.repassDate = tomorrow();
         if (!item.repassSlot) item.repassSlot = 'Après 18h';
