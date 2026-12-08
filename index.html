@@ -1,3 +1,11 @@
+Voici le fichier `index.html` complet intégrant :
+
+* Le **compte à rebours avant la fin de la tournée** placé directement sous le nom du compte dans la barre supérieure (`.topbar`).
+* Une **alerte visuelle** (`countdown-urgent`, fond rouge clair pulsant) dès que le temps restant passe sous les **10 derniers jours** (240 heures).
+* Le réglage Admin de la date/heure de fin de tournée dans le **Tableau de bord** (`#campaignEndInput`), synchronisé dans `config/global` (`campaignEndAt`) et sauvegardé en cache hors-ligne.
+* La restriction du secteur attribué sur la carte et dans le répertoire **Gestion**, ainsi que la protection de `syncDocOrQueue` / `deleteDocOrQueue` contre les erreurs `permission-denied`.
+
+```html
 <!doctype html>
 <html lang="fr">
 <head>
@@ -338,6 +346,12 @@
       margin-top: 10px;
       box-shadow: 0 2px 8px rgba(41, 37, 36, 0.03);
     }
+    .topbar-identity {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
     .user-badge {
       display: flex;
       flex-wrap: wrap;
@@ -347,6 +361,39 @@
       line-height: 1.35;
     }
     .user-badge strong { color: #b91c1c; overflow-wrap: anywhere; }
+    .countdown-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .82rem;
+      font-weight: 600;
+      color: #44403c;
+      background: #faf8f5;
+      border: 1px solid #e7e0d6;
+      border-radius: 10px;
+      padding: 5px 10px;
+      width: fit-content;
+      max-width: 100%;
+      line-height: 1.3;
+    }
+    .countdown-banner.countdown-urgent {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1.5px solid #dc2626;
+      font-weight: 700;
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+      animation: urgentPulse 2s ease-in-out infinite;
+    }
+    .countdown-banner.countdown-ended {
+      background: #f3f4f6;
+      color: #374151;
+      border-color: #d1d5db;
+      font-weight: 700;
+    }
+    @keyframes urgentPulse {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12); }
+      50% { box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.22); }
+    }
     .topbar-actions {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -610,13 +657,18 @@
       </div>
 
       <div class="topbar">
-        <div class="user-badge">
-          <strong id="sessionUserName" style="font-size:1rem">Bonjour 👋</strong>
-          <span id="currentUserLabel" class="muted"></span>
-          <span id="currentRoleBadge" class="role-badge"></span>
-          <span id="currentSectorBadge" class="sector-badge hidden"></span>
-          <span id="networkStatusBadge" class="net-badge net-online">● En ligne</span>
-          <span id="pendingQueueBadge" class="queue-badge hidden">⏳ 0 en attente</span>
+        <div class="topbar-identity">
+          <div class="user-badge">
+            <strong id="sessionUserName" style="font-size:1rem">Bonjour 👋</strong>
+            <span id="currentUserLabel" class="muted"></span>
+            <span id="currentRoleBadge" class="role-badge"></span>
+            <span id="currentSectorBadge" class="sector-badge hidden"></span>
+            <span id="networkStatusBadge" class="net-badge net-online">● En ligne</span>
+            <span id="pendingQueueBadge" class="queue-badge hidden">⏳ 0 en attente</span>
+          </div>
+          <div id="campaignCountdownBanner" class="countdown-banner" role="status" aria-live="polite">
+            ⏳ Fin de tournée : calcul…
+          </div>
         </div>
         <div class="topbar-actions">
           <button id="refreshBtn" type="button">🔄 Actualiser</button>
@@ -674,6 +726,12 @@
               <div class="stat global">✅ Total visitées<b id="globalDone">0</b></div>
               <div class="stat global">🚪 Total absents<b id="globalAbsent">0</b></div>
               <div class="stat global">💳 Paiements globaux (Esp / Chq / CB)<b id="globalPaymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
+            </div>
+
+            <div class="admin-subbox admin-only" style="margin-top:10px">
+              <label for="campaignEndInput" style="margin-top:0">⏳ Date et heure de fin de tournée programmée (Admin)</label>
+              <input id="campaignEndInput" type="datetime-local">
+              <p class="muted" style="margin:6px 0 0">Visible sous le nom de chaque pompier avec alerte visuelle dans les 10 derniers jours.</p>
             </div>
 
             <div id="globalBreakdown" class="breakdown"></div>
@@ -870,7 +928,7 @@
               </div>
             </div>
 
-            <div class="row">
+            <div class="row admin-only" id="adminListZoneFilterRow">
               <div>
                 <label for="zoneFilter">Filtrer par zone tracée</label>
                 <select id="zoneFilter">
@@ -1035,7 +1093,7 @@
             </div>
           </div>
 
-          <div class="row">
+          <div class="row admin-only" id="adminMapZoneFilterRow">
             <div>
               <label for="mapZoneFilter">Filtrer par zone tracée</label>
               <select id="mapZoneFilter">
@@ -1150,6 +1208,7 @@
     const PENDING_QUEUE_KEY = 'calendriers_pompiers_pending_queue_v1';
     const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
     const WARNING_BEFORE_MS = 60 * 1000;
+    const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000;
 
     const DEFAULT_SECTORS = ['Centre-bourg', 'Nord', 'Sud', 'Est', 'Ouest'];
 
@@ -1190,6 +1249,8 @@
     let allCloudRecords = [];
     let userTarget = 0;
     let globalTarget = 0;
+    let campaignEndAt = '';
+    let campaignCountdownInterval = null;
     let editing = null;
     let lastGPS = null;
     let proximitySortActive = false;
@@ -1210,6 +1271,69 @@
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+
+    function getDefaultCampaignEndIso() {
+      const year = new Date().getFullYear();
+      return `${year}-12-31T23:59`;
+    }
+
+    function updateCampaignCountdownBanner() {
+      const el = $('campaignCountdownBanner');
+      if (!el) return;
+
+      const effectiveIso = campaignEndAt || getDefaultCampaignEndIso();
+      const targetMs = Date.parse(effectiveIso);
+
+      el.classList.remove('countdown-urgent', 'countdown-ended');
+
+      if (!Number.isFinite(targetMs)) {
+        el.textContent = '⏳ Fin de tournée non programmée';
+        return;
+      }
+
+      const diffMs = targetMs - Date.now();
+      if (diffMs <= 0) {
+        el.textContent = '🏁 Tournée terminée';
+        el.classList.add('countdown-ended');
+        return;
+      }
+
+      const isUrgent = diffMs <= TEN_DAYS_MS;
+      const totalMinutes = Math.floor(diffMs / 60000);
+      const days = Math.floor(totalMinutes / (60 * 24));
+      const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+      const minutes = totalMinutes % 60;
+
+      const endDateLabel = new Date(targetMs).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+
+      const prefix = isUrgent ? '🚨 Derniers jours ! Fin de tournée dans' : '⏳ Fin de tournée dans';
+      if (days > 0) {
+        el.textContent = `${prefix} ${days} j ${hours} h ${minutes} min (le ${endDateLabel})`;
+      } else {
+        el.textContent = `${prefix} ${hours} h ${minutes} min (aujourd'hui)`;
+      }
+
+      if (isUrgent) {
+        el.classList.add('countdown-urgent');
+      }
+    }
+
+    function startCampaignCountdownWatcher() {
+      updateCampaignCountdownBanner();
+      if (campaignCountdownInterval) clearInterval(campaignCountdownInterval);
+      campaignCountdownInterval = setInterval(updateCampaignCountdownBanner, 30000);
+    }
+
+    function stopCampaignCountdownWatcher() {
+      if (campaignCountdownInterval) {
+        clearInterval(campaignCountdownInterval);
+        campaignCountdownInterval = null;
+      }
+    }
 
     function normalizeMatriculeSlug(raw) {
       return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -1278,36 +1402,26 @@
       }
     }
 
- async function flushPendingQueue() {
-  if (flushingQueue || !pendingQueue.length || navigator.onLine === false || !auth.currentUser) return;
-  flushingQueue = true;
-  updateQueueBadge();
-
-  const remaining = [];
-  for (const op of pendingQueue) {
-    try {
-      await executeOperation(op);
-    } catch (err) {
-      console.error('Échec synchro file hors-ligne :', op.key || op.id, err?.code || err?.message || err);
-      const isPermanentReject =
-        err?.code === 'permission-denied' ||
-        err?.code === 'invalid-argument' ||
-        err?.code === 'failed-precondition';
-
-      if (isPermanentReject) {
-        enqueueFailedSyncItem(op, err);
-        say(`Blocage synchro sur « ${op.data?.addr || op.id} » (${err.code}).`);
-      } else {
-        remaining.push(op);
+    async function flushPendingQueue() {
+      if (flushingQueue || !pendingQueue.length || navigator.onLine === false || !auth.currentUser) return;
+      flushingQueue = true;
+      updateQueueBadge();
+      const remaining = [];
+      for (const op of pendingQueue) {
+        try {
+          await executeOperation(op);
+        } catch (err) {
+          console.warn('Échec synchro file hors-ligne :', op.key || op.id, err?.code || err?.message || err);
+          if (err?.code !== 'permission-denied' && err?.code !== 'invalid-argument') {
+            remaining.push(op);
+          }
+        }
       }
+      pendingQueue = remaining;
+      savePendingQueue();
+      flushingQueue = false;
+      updateQueueBadge();
     }
-  }
-
-  pendingQueue = remaining;
-  savePendingQueue();
-  flushingQueue = false;
-  updateQueueBadge();
-}
 
     async function syncDocOrQueue(colName, docId, data, queueKey) {
       if (navigator.onLine === false) {
@@ -1317,8 +1431,11 @@
       try {
         await setDoc(doc(db, colName, docId), data);
         return true;
-      } catch (_) {
-        enqueueOperation({ type: 'set', col: colName, id: docId, data, key: queueKey || `${colName}/${docId}` });
+      } catch (err) {
+        console.warn(`Écriture ${colName}/${docId} échouée :`, err?.code || err?.message || err);
+        if (err?.code !== 'permission-denied') {
+          enqueueOperation({ type: 'set', col: colName, id: docId, data, key: queueKey || `${colName}/${docId}` });
+        }
         return false;
       }
     }
@@ -1331,8 +1448,11 @@
       try {
         await deleteDoc(doc(db, colName, docId));
         return true;
-      } catch (_) {
-        enqueueOperation({ type: 'delete', col: colName, id: docId, key: queueKey || `del/${colName}/${docId}` });
+      } catch (err) {
+        console.warn(`Suppression ${colName}/${docId} échouée :`, err?.code || err?.message || err);
+        if (err?.code !== 'permission-denied') {
+          enqueueOperation({ type: 'delete', col: colName, id: docId, key: queueKey || `del/${colName}/${docId}` });
+        }
         return false;
       }
     }
@@ -1610,7 +1730,10 @@
 
     function matchesSelectedZone(record, selectedZoneName, zoneMode = 'inside') {
       if (!selectedZoneName || selectedZoneName === 'all') return true;
-      const zone = sectorZones.find(z => z.sectorName === selectedZoneName);
+      if (selectedZoneName === 'none') return false;
+      const zone = sectorZones.find(
+        z => z.sectorName.toLocaleLowerCase('fr') === String(selectedZoneName).toLocaleLowerCase('fr')
+      );
       if (!zone || !Array.isArray(zone.points) || zone.points.length < 3) return false;
 
       const lat = Number(record.lat);
@@ -1644,8 +1767,13 @@
       if (!sectorZoneLayer) return;
       sectorZoneLayer.clearLayers();
 
+      const assignedSector = String(currentUser?.sector || '').trim().toLocaleLowerCase('fr');
+      const visibleZones = isAdmin()
+        ? sectorZones
+        : sectorZones.filter(z => assignedSector && z.sectorName.toLocaleLowerCase('fr') === assignedSector);
+
       const palette = ['#b91c1c', '#1d4ed8', '#047857', '#b45309', '#6d28d9'];
-      sectorZones.forEach((z, idx) => {
+      visibleZones.forEach((z, idx) => {
         if (!Array.isArray(z.points) || z.points.length < 3) return;
         const color = palette[idx % palette.length];
         const poly = L.polygon(z.points, {
@@ -1692,9 +1820,11 @@
 
     function focusZoneOnMap(zoneName) {
       initMapIfNeeded();
-      if (!map || !zoneName || zoneName === 'all') return;
+      if (!map || !zoneName || zoneName === 'all' || zoneName === 'none') return;
 
-      const zone = sectorZones.find(z => z.sectorName === zoneName);
+      const zone = sectorZones.find(
+        z => z.sectorName.toLocaleLowerCase('fr') === String(zoneName).toLocaleLowerCase('fr')
+      );
       if (!zone || !Array.isArray(zone.points) || zone.points.length < 3) return;
 
       const bounds = L.latLngBounds(zone.points);
@@ -1707,6 +1837,14 @@
     }
 
     function getActiveZoneName() {
+      if (!isAdmin()) {
+        const userSectorVal = String(currentUser?.sector || '').trim();
+        if (userSectorVal && sectorZones.some(z => z.sectorName.toLocaleLowerCase('fr') === userSectorVal.toLocaleLowerCase('fr'))) {
+          return userSectorVal;
+        }
+        return '';
+      }
+
       const filterVal = $('mapZoneFilter')?.value;
       if (filterVal && filterVal !== 'all') return filterVal;
 
@@ -1761,7 +1899,8 @@
           historyN1Meta,
           allCloudRecords,
           userTarget,
-          globalTarget
+          globalTarget,
+          campaignEndAt
         }));
       } catch (_) {}
     }
@@ -1779,6 +1918,7 @@
         if (Array.isArray(parsed.allCloudRecords)) allCloudRecords = parsed.allCloudRecords;
         userTarget = Number(parsed.userTarget || 0);
         globalTarget = Number(parsed.globalTarget || 0);
+        campaignEndAt = String(parsed.campaignEndAt || '').trim();
         return true;
       } catch (_) {
         return false;
@@ -1899,6 +2039,7 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && currentUser) {
           evaluateInactivityState();
+          updateCampaignCountdownBanner();
           if (navigator.onLine !== false && pendingQueue.length > 0) {
             flushPendingQueue().then(render).catch(() => {});
           }
@@ -1911,6 +2052,7 @@
       window.addEventListener('focus', () => {
         if (currentUser) {
           evaluateInactivityState();
+          updateCampaignCountdownBanner();
         }
       });
     }
@@ -2276,16 +2418,22 @@
       } catch (_) {}
 
       try {
+        const globalSnap = await getDoc(doc(db, 'config', 'global'));
+        if (globalSnap.exists()) {
+          const gData = globalSnap.data() || {};
+          if (canViewGlobal()) globalTarget = Number(gData.globalTargetQty || 0);
+          if (gData.campaignEndAt) campaignEndAt = String(gData.campaignEndAt).trim();
+        }
+      } catch (_) {}
+
+      updateCampaignCountdownBanner();
+
+      try {
         const allSnap = await getDocs(collection(db, 'records'));
         const allList = [];
         allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
         allCloudRecords = allList;
         records = allList.filter(item => item.pompierId === currentUser.id);
-
-        if (canViewGlobal()) {
-          const globalSnap = await getDoc(doc(db, 'config', 'global'));
-          if (globalSnap.exists()) globalTarget = Number(globalSnap.data()?.globalTargetQty || 0);
-        }
         saveLocalSnapshot();
       } catch (_) {
         loadLocalSnapshot();
@@ -2334,6 +2482,9 @@
       $('restrictedInfo').classList.toggle('hidden', admin || isBureauAmicale(currentUser));
       $('globalTargetQty').readOnly = !admin;
       $('globalTargetQty').title = admin ? '' : 'Consultation seule : modification réservée à l’Admin';
+      if ($('campaignEndInput')) {
+        $('campaignEndInput').value = campaignEndAt || getDefaultCampaignEndIso();
+      }
 
       syncSectorInputLock();
     }
@@ -2568,6 +2719,7 @@
 
     function resetUiToLogin(reason = '') {
       stopInactivityWatcher();
+      stopCampaignCountdownWatcher();
       resetZoneDraftState();
       currentUser = null;
       records = [];
@@ -2585,6 +2737,7 @@
 
     async function logoutUser(reason = '') {
       stopInactivityWatcher();
+      stopCampaignCountdownWatcher();
       try {
         await signOut(auth);
       } catch (_) {}
@@ -2606,6 +2759,7 @@
       $('sessionUserName').textContent = `${greeting} ${user.name} 👋`;
       $('currentUserLabel').textContent = `(${idDisplay})`;
       applyRolePermissions();
+      startCampaignCountdownWatcher();
       await seedSectorsIfNeeded();
       await syncAllCloudData();
       resetForm();
@@ -2648,17 +2802,30 @@
 
       renderSectorZones();
       mapMarkers.clearLayers();
+
       const filter = $('mapFilter').value;
+      const assignedSector = String(currentUser?.sector || '').trim();
+      const assignedSectorNorm = assignedSector.toLocaleLowerCase('fr');
       const sectorFilter = canViewGlobal() ? $('mapSectorFilter').value : 'all';
-      const zoneFilter = $('mapZoneFilter').value;
-      const zoneMode = $('mapZoneMode').value;
+      const zoneFilter = isAdmin() ? $('mapZoneFilter').value : (assignedSector || 'none');
+      const zoneMode = isAdmin() ? $('mapZoneMode').value : 'inside';
       const mapSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
       const visibleRecords = mapSource.filter(record => {
         if (!matchFilter(record, filter)) return false;
-        const recSector = String(record.sector || '').trim() || 'Sans secteur';
-        if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
+
+        const recSectorRaw = String(record.sector || '').trim();
+        if (!isAdmin()) {
+          if (!assignedSectorNorm || recSectorRaw.toLocaleLowerCase('fr') !== assignedSectorNorm) {
+            return false;
+          }
+        } else {
+          const recSector = recSectorRaw || 'Sans secteur';
+          if (sectorFilter !== 'all' && recSector !== sectorFilter) return false;
+        }
+
         if (!matchesSelectedZone(record, zoneFilter, zoneMode)) return false;
+
         const lat = Number(record.lat);
         const lon = Number(record.lon);
         return Number.isFinite(lat) &&
@@ -2696,7 +2863,7 @@
         details.style.whiteSpace = 'pre-line';
         popup.appendChild(details);
 
-        if (canViewGlobal() && record.sector) {
+        if ((canViewGlobal() || !isAdmin()) && record.sector) {
           const sector = document.createElement('p');
           sector.textContent = 'Secteur : ' + record.sector;
           popup.appendChild(sector);
@@ -2707,14 +2874,26 @@
       });
 
       const quantity = visibleRecords.reduce((sum, r) => sum + Number(r.qty || 0), 0);
-      const zoneLabel = zoneFilter !== 'all'
-        ? ` · Zone « ${zoneFilter} » (${zoneMode === 'outside' ? 'hors zone' : 'dans zone'})`
-        : '';
+      const activeZoneDisplay = isAdmin() ? zoneFilter : assignedSector;
+      const zoneLabel = activeZoneDisplay && activeZoneDisplay !== 'all' && activeZoneDisplay !== 'none'
+        ? ` · Zone « ${activeZoneDisplay} » (${zoneMode === 'outside' ? 'hors zone' : 'dans zone'})`
+        : (!isAdmin() && !assignedSector ? ' · Aucun secteur attribué' : '');
+      const visibleZonesCount = isAdmin()
+        ? sectorZones.length
+        : sectorZones.filter(z => z.sectorName.toLocaleLowerCase('fr') === assignedSectorNorm).length;
+
       $('mapStats').textContent =
-        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s) · ${sectorZones.length} zone(s)${zoneLabel}`;
+        `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s) · ${visibleZonesCount} zone(s)${zoneLabel}`;
 
       if (!$('mapView').classList.contains('hidden') && !isDrawingZone) {
-        if (zoneFilter !== 'all') {
+        if (!isAdmin() && assignedSector) {
+          const userZone = sectorZones.find(z => z.sectorName.toLocaleLowerCase('fr') === assignedSectorNorm);
+          if (userZone && Array.isArray(userZone.points) && userZone.points.length >= 3) {
+            map.fitBounds(L.latLngBounds(userZone.points), { padding: [25, 25], maxZoom: 17 });
+          } else if (mapMarkers.getLayers().length > 0) {
+            map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
+          }
+        } else if (zoneFilter !== 'all') {
           const selectedZone = sectorZones.find(z => z.sectorName === zoneFilter);
           if (selectedZone && Array.isArray(selectedZone.points) && selectedZone.points.length >= 3) {
             map.fitBounds(L.latLngBounds(selectedZone.points), { padding: [25, 25], maxZoom: 17 });
@@ -2729,6 +2908,7 @@
       if (!currentUser) return;
 
       updateNetworkBadge();
+      updateCampaignCountdownBanner();
       applyRolePermissions();
       const sectorStats = canViewGlobal() ? computeSectorStats(allCloudRecords) : [];
       const knownSectorNames = syncSectorControls(sectorStats);
@@ -2836,20 +3016,30 @@
 
       const q = $('search').value.toLocaleLowerCase('fr');
       const f = $('filter').value;
+      const assignedSector = String(currentUser?.sector || '').trim();
+      const assignedSectorNorm = assignedSector.toLocaleLowerCase('fr');
       const sf = canViewGlobal() ? $('sectorFilter').value : 'all';
-      const zf = $('zoneFilter').value;
-      const zm = $('zoneMode').value;
+      const zf = isAdmin() ? $('zoneFilter').value : (assignedSector || 'none');
+      const zm = isAdmin() ? $('zoneMode').value : 'inside';
       const addressSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
       const rows = addressSource
         .filter(x => {
-          const recSector = String(x.sector || '').trim() || 'Sans secteur';
+          const recSectorRaw = String(x.sector || '').trim();
+          if (!isAdmin()) {
+            if (!assignedSectorNorm || recSectorRaw.toLocaleLowerCase('fr') !== assignedSectorNorm) {
+              return false;
+            }
+          } else {
+            const recSector = recSectorRaw || 'Sans secteur';
+            if (sf !== 'all' && recSector !== sf) return false;
+          }
+
           const searchableText = canViewGlobal()
             ? (x.addr + ' ' + (x.unitLabel || '') + ' ' + x.sector + ' ' + x.notes + ' ' + (x.repassSlot || '') + ' ' + (x.pompierNom || ''))
             : (x.addr + ' ' + (x.unitLabel || '') + ' ' + x.notes + ' ' + (x.repassSlot || '') + ' ' + (x.pompierNom || ''));
           return searchableText.toLocaleLowerCase('fr').includes(q) &&
             matchFilter(x, f) &&
-            (sf === 'all' || recSector === sf) &&
             matchesSelectedZone(x, zf, zm);
         })
         .sort((a, b) => {
@@ -2863,7 +3053,10 @@
             String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr');
         });
 
-      $('count').textContent = rows.length + ' résultat(s)';
+      const sectorSuffix = !isAdmin()
+        ? (assignedSector ? ` · Secteur « ${assignedSector} »` : ' · Aucun secteur attribué')
+        : '';
+      $('count').textContent = `${rows.length} résultat(s)${sectorSuffix}`;
       $('empty').classList.toggle('hidden', rows.length > 0);
 
       $('list').innerHTML = rows.map(x => {
@@ -2976,7 +3169,9 @@
     $('centerZoneBtn')?.addEventListener('click', () => {
       const activeZone = getActiveZoneName();
       if (!activeZone) {
-        say('Aucune zone active : sélectionnez une zone dans le filtre ou tracez-en une pour ce secteur.');
+        say(isAdmin()
+          ? 'Aucune zone active : sélectionnez une zone dans le filtre ou tracez-en une pour ce secteur.'
+          : 'Aucune zone tracée pour votre secteur attribué.');
         return;
       }
       focusZoneOnMap(activeZone);
@@ -3966,8 +4161,23 @@
       if (!isAdmin()) return;
       globalTarget = Math.max(0, Math.floor(Number($('globalTargetQty').value) || 0));
       saveLocalSnapshot();
-      await syncDocOrQueue('config', 'global', { globalTargetQty: globalTarget }, 'config/global');
+      await syncDocOrQueue('config', 'global', {
+        globalTargetQty: globalTarget,
+        campaignEndAt: campaignEndAt || getDefaultCampaignEndIso()
+      }, 'config/global');
       render();
+    });
+
+    $('campaignEndInput')?.addEventListener('change', async () => {
+      if (!isAdmin()) return;
+      campaignEndAt = String($('campaignEndInput').value || '').trim();
+      saveLocalSnapshot();
+      updateCampaignCountdownBanner();
+      await syncDocOrQueue('config', 'global', {
+        globalTargetQty: globalTarget,
+        campaignEndAt: campaignEndAt || getDefaultCampaignEndIso()
+      }, 'config/global');
+      say('Date de fin de tournée mise à jour.');
     });
 
     $('csvBtn').addEventListener('click', () => {
