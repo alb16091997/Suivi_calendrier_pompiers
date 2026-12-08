@@ -2578,7 +2578,15 @@
       });
 
       sourceRecords.forEach(item => {
-        const pid = item.pompierId || 'inconnu';
+        if (!item.pompierId) {
+          totalAddresses += 1;
+          if (item.status === 'done') totalDone += 1;
+          if (item.status === 'absent') totalAbsent += 1;
+          totalQty += Number(item.qty || 0);
+          totalDon += Number(item.don || 0);
+          return;
+        }
+        const pid = item.pompierId;
         if (!userMap.has(pid)) {
           userMap.set(pid, {
             id: pid,
@@ -3503,6 +3511,25 @@
       say(`Secteur « ${name} » enregistré.`);
     });
 
+    function resolveSectorOwnerForImport(sectorName) {
+      const matching = users.filter(u =>
+        u.id !== currentUser?.id &&
+        u.role !== 'admin' &&
+        sameSectorName(u.sector, sectorName)
+      );
+      if (matching.length === 1) {
+        return { pompierId: matching[0].id, pompierNom: matching[0].name, label: matching[0].name };
+      }
+      if (matching.length > 1) {
+        return {
+          pompierId: '',
+          pompierNom: '',
+          label: matching.map(u => u.name).join(', ')
+        };
+      }
+      return { pompierId: '', pompierNom: '', label: '' };
+    }
+
     function formatBanWfsAddress(props) {
       if (!props) return '';
       const num = [props.numero, props.rep].map(v => String(v || '').trim()).filter(Boolean).join(' ');
@@ -3628,14 +3655,15 @@
         }
 
         await ensureSectorExists(targetSector);
+        const owner = resolveSectorOwnerForImport(targetSector);
         const toAdd = [];
         const baseTs = Date.now();
         for (let i = 0; i < candidates.length; i++) {
           const c = candidates[i];
           const item = {
             id: 'ban_' + baseTs + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-            pompierId: '',
-            pompierNom: '',
+            pompierId: owner.pompierId,
+            pompierNom: owner.pompierNom,
             addr: c.label,
             unitLabel: '',
             sector: targetSector,
@@ -3674,10 +3702,13 @@
         }
 
         render();
+        const ownerSuffix = owner.label
+          ? ` → affectées à ${owner.label}`
+          : ' (visibles dès qu’un pompier est affecté à ce secteur)';
         $('preloadStatus').textContent =
-          `${toAdd.length} adresse(s) BAN importée(s) dans « ${targetSector} »` +
+          `${toAdd.length} adresse(s) BAN importée(s) dans « ${targetSector} »${ownerSuffix}` +
           (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') + '.';
-        say(`${toAdd.length} adresse(s) importée(s) dans « ${targetSector} ».`);
+        say(`${toAdd.length} adresse(s) importée(s) dans « ${targetSector} »${ownerSuffix}.`);
       } catch (err) {
         $('preloadStatus').textContent = 'Erreur : ' + err.message;
       } finally {
@@ -3774,10 +3805,11 @@
           const paymentMethod = colIdx.payment >= 0 ? mapPaymentFromCsv(cells[colIdx.payment]) : 'cash';
           const notes = colIdx.notes >= 0 ? String(cells[colIdx.notes] || '').trim() : '';
 
+          const owner = resolveSectorOwnerForImport(sector);
           const item = {
             id: 'csv_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-            pompierId: '',
-            pompierNom: '',
+            pompierId: owner.pompierId,
+            pompierNom: owner.pompierNom,
             addr,
             unitLabel,
             sector,
@@ -4176,8 +4208,8 @@
 
       const item = {
         id: editing ? editing.id : ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-        pompierId: editing ? editing.pompierId : currentUser.id,
-        pompierNom: editing ? editing.pompierNom : currentUser.name,
+        pompierId: editing ? (editing.pompierId || currentUser.id) : currentUser.id,
+        pompierNom: editing ? (editing.pompierNom || currentUser.name) : currentUser.name,
         addr,
         unitLabel,
         sector,
