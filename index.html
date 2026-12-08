@@ -1278,23 +1278,36 @@
       }
     }
 
-    async function flushPendingQueue() {
-      if (flushingQueue || !pendingQueue.length || navigator.onLine === false || !auth.currentUser) return;
-      flushingQueue = true;
-      updateQueueBadge();
-      const remaining = [];
-      for (const op of pendingQueue) {
-        try {
-          await executeOperation(op);
-        } catch (_) {
-          remaining.push(op);
-        }
+ async function flushPendingQueue() {
+  if (flushingQueue || !pendingQueue.length || navigator.onLine === false || !auth.currentUser) return;
+  flushingQueue = true;
+  updateQueueBadge();
+
+  const remaining = [];
+  for (const op of pendingQueue) {
+    try {
+      await executeOperation(op);
+    } catch (err) {
+      console.error('Échec synchro file hors-ligne :', op.key || op.id, err?.code || err?.message || err);
+      const isPermanentReject =
+        err?.code === 'permission-denied' ||
+        err?.code === 'invalid-argument' ||
+        err?.code === 'failed-precondition';
+
+      if (isPermanentReject) {
+        enqueueFailedSyncItem(op, err);
+        say(`Blocage synchro sur « ${op.data?.addr || op.id} » (${err.code}).`);
+      } else {
+        remaining.push(op);
       }
-      pendingQueue = remaining;
-      savePendingQueue();
-      flushingQueue = false;
-      updateQueueBadge();
     }
+  }
+
+  pendingQueue = remaining;
+  savePendingQueue();
+  flushingQueue = false;
+  updateQueueBadge();
+}
 
     async function syncDocOrQueue(colName, docId, data, queueKey) {
       if (navigator.onLine === false) {
