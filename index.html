@@ -1525,7 +1525,22 @@
     const isAdmin = () => !!currentUser && currentUser.role === 'admin';
     const isBureauAmicale = user => !!user && user.bureauAmicale === true;
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
-    const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
+    function sameSectorName(a, b) {
+      const na = String(a || '').trim().toLocaleLowerCase('fr');
+      const nb = String(b || '').trim().toLocaleLowerCase('fr');
+      return Boolean(na && nb && na === nb);
+    }
+
+    function belongsToUserTour(item) {
+      if (!currentUser || !item) return false;
+      if (item.pompierId === currentUser.id) return true;
+      if (!isAdmin() && !item.pompierId && sameSectorName(item.sector, currentUser.sector)) {
+        return true;
+      }
+      return false;
+    }
+
+    const canEditRecord = item => !!currentUser && belongsToUserTour(item);
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
     const hasValidCoords = rec => {
       const lat = Number(rec?.lat);
@@ -3034,11 +3049,11 @@
         const allList = [];
         allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
         allCloudRecords = allList;
-        records = allList.filter(item => item.pompierId === currentUser.id);
+        records = allList.filter(belongsToUserTour);
         saveLocalSnapshot();
       } catch (_) {
         loadLocalSnapshot();
-        records = allCloudRecords.filter(item => item.pompierId === currentUser.id);
+        records = allCloudRecords.filter(belongsToUserTour);
       }
     }
 
@@ -4587,8 +4602,8 @@
 
           const item = {
             id: 'csv_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-            pompierId: currentUser.id,
-            pompierNom: currentUser.name,
+            pompierId: '',
+            pompierNom: '',
             addr,
             unitLabel,
             sector,
@@ -5118,12 +5133,20 @@
       }
 
       if (action === 'add-cal') {
+        if (!item.pompierId) {
+          item.pompierId = currentUser.id;
+          item.pompierNom = currentUser.name;
+        }
         item.qty = Number(item.qty || 0) + 1;
         if (item.status === 'todo') item.status = 'done';
         await upsertRecordInCloud(item);
         render();
         say(`+1 calendrier ajouté pour ${item.addr}.`);
       } else if (action === 'repass') {
+        if (!item.pompierId) {
+          item.pompierId = currentUser.id;
+          item.pompierNom = currentUser.name;
+        }
         item.status = 'absent';
         if (!item.repassDate) item.repassDate = tomorrow();
         if (!item.repassSlot) item.repassSlot = 'Après 18h';
