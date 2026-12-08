@@ -1051,6 +1051,10 @@
             </div>
           </div>
 
+          <div class="row" style="margin-top:8px">
+            <button type="button" id="centerZoneBtn">🎯 Recentrer sur la zone active</button>
+          </div>
+
           <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
             <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
             <div class="row" style="align-items:flex-end">
@@ -1421,7 +1425,6 @@
       return distanceMeters(proximityOrigin.lat, proximityOrigin.lon, lat, lon);
     }
 
-    // --- CSV, ZONES POLYGONALES, DOUBLONS & FILTRAGE ---
     function detectCsvDelimiter(headerLine) {
       const counts = [
         { delim: ';', n: (headerLine.match(/;/g) || []).length },
@@ -1672,6 +1675,39 @@
       $('cancelDrawZoneBtn')?.classList.add('hidden');
       if (draftMarkers) draftMarkers.clearLayers();
       if (statusMsg && $('zoneDrawStatus')) $('zoneDrawStatus').textContent = statusMsg;
+    }
+
+    function focusZoneOnMap(zoneName) {
+      initMapIfNeeded();
+      if (!map || !zoneName || zoneName === 'all') return;
+
+      const zone = sectorZones.find(z => z.sectorName === zoneName);
+      if (!zone || !Array.isArray(zone.points) || zone.points.length < 3) return;
+
+      const bounds = L.latLngBounds(zone.points);
+      if (bounds.isValid()) {
+        requestAnimationFrame(() => {
+          map.invalidateSize(true);
+          map.fitBounds(bounds, { padding: [25, 25], maxZoom: 17 });
+        });
+      }
+    }
+
+    function getActiveZoneName() {
+      const filterVal = $('mapZoneFilter')?.value;
+      if (filterVal && filterVal !== 'all') return filterVal;
+
+      const drawSectorVal = $('zoneSectorSelect')?.value?.trim();
+      if (drawSectorVal && sectorZones.some(z => z.sectorName === drawSectorVal)) {
+        return drawSectorVal;
+      }
+
+      const userSectorVal = String(currentUser?.sector || '').trim();
+      if (userSectorVal && sectorZones.some(z => z.sectorName === userSectorVal)) {
+        return userSectorVal;
+      }
+
+      return '';
     }
 
     function updateNetworkBadge() {
@@ -2664,8 +2700,15 @@
       $('mapStats').textContent =
         `${visibleRecords.length} adresse(s) géolocalisée(s) affichée(s) · ${quantity} calendrier(s) distribué(s) · ${sectorZones.length} zone(s)${zoneLabel}`;
 
-      if (!$('mapView').classList.contains('hidden') && !isDrawingZone && mapMarkers.getLayers().length > 0) {
-        map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
+      if (!$('mapView').classList.contains('hidden') && !isDrawingZone) {
+        if (zoneFilter !== 'all') {
+          const selectedZone = sectorZones.find(z => z.sectorName === zoneFilter);
+          if (selectedZone && Array.isArray(selectedZone.points) && selectedZone.points.length >= 3) {
+            map.fitBounds(L.latLngBounds(selectedZone.points), { padding: [25, 25], maxZoom: 17 });
+          }
+        } else if (mapMarkers.getLayers().length > 0) {
+          map.fitBounds(mapMarkers.getBounds(), { padding: [25, 25], maxZoom: 18 });
+        }
       }
     }
 
@@ -2916,6 +2959,16 @@
     $('homeTab').addEventListener('click', () => setActiveTab('home'));
     $('dashboardTab').addEventListener('click', () => setActiveTab('dashboard'));
     $('mapTab').addEventListener('click', () => setActiveTab('map'));
+
+    $('centerZoneBtn')?.addEventListener('click', () => {
+      const activeZone = getActiveZoneName();
+      if (!activeZone) {
+        say('Aucune zone active : sélectionnez une zone dans le filtre ou tracez-en une pour ce secteur.');
+        return;
+      }
+      focusZoneOnMap(activeZone);
+      say(`Carte recentrée sur la zone « ${activeZone} ».`);
+    });
 
     $('startDrawZoneBtn').addEventListener('click', () => {
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
@@ -3809,8 +3862,16 @@
     $('zoneMode').addEventListener('change', render);
     $('mapFilter').addEventListener('change', renderMap);
     $('mapSectorFilter').addEventListener('change', renderMap);
-    $('mapZoneFilter').addEventListener('change', renderMap);
+    $('mapZoneFilter').addEventListener('change', () => {
+      renderMap();
+      focusZoneOnMap($('mapZoneFilter').value);
+    });
     $('mapZoneMode').addEventListener('change', renderMap);
+    $('zoneSectorSelect').addEventListener('change', () => {
+      if (!$('mapView').classList.contains('hidden') && !isDrawingZone) {
+        focusZoneOnMap($('zoneSectorSelect').value.trim());
+      }
+    });
 
     $('list').addEventListener('click', async e => {
       const btn = e.target.closest('button[data-action]');
