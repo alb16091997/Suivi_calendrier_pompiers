@@ -1516,6 +1516,10 @@
     function belongsToUserTour(item) {
       if (!currentUser || !item) return false;
       if (item.pompierId === currentUser.id) return true;
+      const matSlug = normalizeMatriculeSlug(currentUser.matricule);
+      if (matSlug && (item.pompierId === matSlug || item.pompierId === `mat_${matSlug}`)) {
+        return true;
+      }
       if (!isAdmin() && !item.pompierId && sameSectorName(item.sector, currentUser.sector)) {
         return true;
       }
@@ -4246,11 +4250,14 @@
     });
 
     function resolveSectorOwnerForImport(sectorName) {
-      const matching = users.filter(u =>
+      const nonAdminMatches = users.filter(u =>
         u.id !== currentUser?.id &&
         u.role !== 'admin' &&
         sameSectorName(u.sector, sectorName)
       );
+      const matching = nonAdminMatches.length
+        ? nonAdminMatches
+        : users.filter(u => u.id !== currentUser?.id && sameSectorName(u.sector, sectorName));
       if (matching.length === 1) {
         return { pompierId: matching[0].id, pompierNom: matching[0].name, label: matching[0].name };
       }
