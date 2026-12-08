@@ -697,7 +697,7 @@
       <div id="homeView" class="hidden">
         <section class="panel admin-only" id="adminSectorsPanel">
           <h2>Secteurs de tournées, préchargement & import CSV</h2>
-          <p class="muted">Ajoutez un secteur, préchargez des adresses (max. 25) depuis la Base Adresse Nationale ou importez un fichier CSV d'un secteur.</p>
+          <p class="muted">Ajoutez un secteur, préchargez automatiquement les adresses BAN d'une zone tracée sur la carte ou importez un fichier CSV d'un secteur.</p>
 
           <form id="sectorForm" class="row" style="align-items:flex-end">
             <div>
@@ -710,13 +710,15 @@
           </form>
 
           <div class="admin-subbox" style="margin-top:12px">
-            <label for="preloadQuery" style="margin-top:0">Préchargement rapide d'adresses (commune, rue ou lieu-dit)</label>
+            <label for="preloadZoneSelect" style="margin-top:0">Préchargement des adresses BAN d'une zone tracée sur la carte</label>
             <div class="row" style="align-items:flex-end">
               <div>
-                <input id="preloadQuery" placeholder="Ex. Rue des Écoles Plouëc-du-Trieux">
+                <select id="preloadZoneSelect" aria-label="Zone tracée à précharger">
+                  <option value="">Aucune zone tracée sur la carte</option>
+                </select>
               </div>
               <div>
-                <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger</button>
+                <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger la zone (BAN)</button>
               </div>
             </div>
             <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
@@ -2536,6 +2538,17 @@
         $('zoneFilter').value = prevListZone;
       }
 
+      const preloadZoneSel = $('preloadZoneSelect');
+      if (preloadZoneSel) {
+        const prevPreloadZone = preloadZoneSel.value;
+        preloadZoneSel.innerHTML = sectorZones.length
+          ? sectorZones.map(z => `<option value="${esc(z.sectorName)}">${esc(z.sectorName)}</option>`).join('')
+          : '<option value="">Aucune zone tracée sur la carte</option>';
+        if (Array.from(preloadZoneSel.options).some(o => o.value === prevPreloadZone)) {
+          preloadZoneSel.value = prevPreloadZone;
+        }
+      }
+
       const prevNewUserSector = $('newUserSector').value;
       $('newUserSector').innerHTML = [
         '<option value="">Aucun secteur par défaut</option>',
@@ -3236,49 +3249,142 @@
       say(`Secteur « ${name} » enregistré.`);
     });
 
+    function formatBanWfsAddress(props) {
+      if (!props) return '';
+      const num = [props.numero, props.rep].map(v => String(v || '').trim()).filter(Boolean).join(' ');
+      const voie = String(props.nom_voie || '').trim() || String(props.nom_ld || '').trim();
+      const street = [num, voie].filter(Boolean).join(' ');
+      const city = [String(props.code_postal || '').trim(), String(props.nom_commune || '').trim()].filter(Boolean).join(' ');
+      return [street, city].filter(Boolean).join(', ');
+    }
+
+    async function fetchBanAddressesInZone(zone, onProgress) {
+      let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+      zone.points.forEach(([lat, lon]) => {
+        const nLat = Number(lat);
+        const nLon = Number(lon);
+        if (nLat < minLat) minLat = nLat;
+        if (nLat > maxLat) maxLat = nLat;
+        if (nLon < minLon) minLon = nLon;
+        if (nLon > maxLon) maxLon = nLon;
+      });
+
+      const pageSize = 1000;
+      const maxFetch = 5000;
+      let startIndex = 0;
+      let totalMatched = null;
+      const insideFeatures = [];
+
+      while (startIndex < maxFetch) {
+        const url =
+          `https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature` +
+          `&TYPENAMES=BAN.DATA.GOUV:ban&OUTPUTFORMAT=application/json&SRSNAME=CRS:84` +
+          `&BBOX=${minLon},${minLat},${maxLon},${maxLat},CRS:84` +
+          `&COUNT=${pageSize}&STARTINDEX=${startIndex}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Service BAN indisponible (HTTP ${res.status})`);
+        const data = await res.json();
+        const features = Array.isArray(data.features) ? data.features : [];
+        if (totalMatched === null && Number.isFinite(Number(data.numberMatched))) {
+          totalMatched = Number(data.numberMatched);
+        }
+
+        for (const f of features) {
+          const coords = f.geometry?.coordinates;
+          const lon = Number(coords?.[0] ?? f.properties?.lon);
+          const lat = Number(coords?.[1] ?? f.properties?.lat);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          if (!isPointInPolygon(lat, lon, zone.points)) continue;
+          const label = formatBanWfsAddress(f.properties);
+          if (!label) continue;
+          insideFeatures.push({ label, lat, lon });
+        }
+
+        startIndex += features.length;
+        if (typeof onProgress === 'function') {
+          onProgress(insideFeatures.length, startIndex, totalMatched);
+        }
+        if (features.length < pageSize) break;
+        if (totalMatched !== null && startIndex >= totalMatched) break;
+      }
+
+      return { insideFeatures, truncated: totalMatched !== null && totalMatched > maxFetch };
+    }
+
     $('preloadBanBtn').addEventListener('click', async () => {
       if (!isAdmin()) return say('Action réservée aux utilisateurs Admin.');
-      const query = $('preloadQuery').value.trim();
-      if (!query) {
-        $('preloadStatus').textContent = 'Saisissez une commune, une rue ou un lieu-dit.';
+      const selectedZoneName = $('preloadZoneSelect')?.value?.trim();
+      if (!selectedZoneName) {
+        $('preloadStatus').textContent = 'Tracez d’abord une zone de secteur dans l’onglet Carte.';
         return;
       }
-      const targetSector = $('sector').value.trim() || String(currentUser?.sector || '').trim() || query;
+      const zone = sectorZones.find(z => z.sectorName === selectedZoneName);
+      if (!zone || !Array.isArray(zone.points) || zone.points.length < 3) {
+        $('preloadStatus').textContent = 'Zone introuvable ou invalide.';
+        return;
+      }
+      if (navigator.onLine === false) {
+        $('preloadStatus').textContent = 'Connexion Internet requise pour interroger la Base Adresse Nationale.';
+        return;
+      }
+
+      const targetSector = zone.sectorName;
       $('preloadBanBtn').disabled = true;
-      $('preloadStatus').textContent = 'Chargement…';
+      $('preloadStatus').textContent = `Recherche des adresses BAN dans la zone « ${targetSector} »…`;
 
       try {
-        const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=25`);
-        if (!res.ok) throw new Error('Service indisponible');
-        const data = await res.json();
-        const features = data.features || [];
-        if (!features.length) {
-          $('preloadStatus').textContent = 'Aucune adresse trouvée.';
+        const { insideFeatures, truncated } = await fetchBanAddressesInZone(zone, (insideCount, fetched, total) => {
+          const totalTxt = total ? `/${total}` : '';
+          $('preloadStatus').textContent = `Analyse BAN en cours (${fetched}${totalTxt} points, ${insideCount} dans la zone)…`;
+        });
+
+        if (!insideFeatures.length) {
+          $('preloadStatus').textContent = `Aucune adresse BAN trouvée dans la zone « ${targetSector} ».`;
+          return;
+        }
+
+        const existingSet = new Set(allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel)));
+        const candidates = [];
+        let duplicatesCount = 0;
+
+        for (const f of insideFeatures) {
+          const key = normalizeAddressKey(f.label, '');
+          if (existingSet.has(key)) {
+            duplicatesCount++;
+            continue;
+          }
+          existingSet.add(key);
+          candidates.push(f);
+        }
+
+        if (!candidates.length) {
+          $('preloadStatus').textContent =
+            `Toutes les adresses BAN de « ${targetSector} » (${duplicatesCount}) sont déjà enregistrées.`;
+          return;
+        }
+
+        const confirmMsg =
+          `${candidates.length} nouvelle(s) adresse(s) BAN trouvée(s) dans la zone « ${targetSector} »` +
+          (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') +
+          (truncated ? ' (limite de 5 000 points atteinte sur la boîte englobante)' : '') +
+          '.\n\nVoulez-vous les importer ?';
+        if (!confirm(confirmMsg)) {
+          $('preloadStatus').textContent = 'Import annulé.';
           return;
         }
 
         await ensureSectorExists(targetSector);
-        const existingSet = new Set(allCloudRecords.map(r => normalizeAddressKey(r.addr, r.unitLabel)));
         const toAdd = [];
-        let addedCount = 0;
-
-        for (let i = 0; i < features.length; i++) {
-          const f = features[i];
-          const label = String(f.properties?.label || '').trim();
-          if (!label) continue;
-          const key = normalizeAddressKey(label, '');
-          if (existingSet.has(key)) continue;
-          existingSet.add(key);
-
-          const [lon, lat] = f.geometry?.coordinates || [null, null];
-          const detectedZone = detectSectorFromCoords(lat, lon);
+        const baseTs = Date.now();
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
           const item = {
-            id: 'ban_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            id: 'ban_' + baseTs + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
             pompierId: currentUser.id,
             pompierNom: currentUser.name,
-            addr: label,
+            addr: c.label,
             unitLabel: '',
-            sector: detectedZone || targetSector,
+            sector: targetSector,
             date: today(),
             status: 'todo',
             repassDate: '',
@@ -3287,43 +3393,38 @@
             don: 0,
             paymentMethod: 'cash',
             notes: '',
-            lat: Number.isFinite(lat) ? lat : null,
-            lon: Number.isFinite(lon) ? lon : null
+            lat: c.lat,
+            lon: c.lon
           };
           records.push(item);
           allCloudRecords.push(item);
           toAdd.push({ id: item.id, data: item });
-          addedCount++;
         }
 
-        if (toAdd.length > 0) {
-          saveLocalSnapshot();
-          if (navigator.onLine === false) {
-            toAdd.forEach(entry => enqueueOperation({
+        saveLocalSnapshot();
+        const chunkSize = 400;
+        for (let i = 0; i < toAdd.length; i += chunkSize) {
+          const chunk = toAdd.slice(i, i + chunkSize);
+          try {
+            const batch = writeBatch(db);
+            chunk.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
+            await batch.commit();
+          } catch (_) {
+            chunk.forEach(entry => enqueueOperation({
               type: 'set',
               col: 'records',
               id: entry.id,
               data: entry.data,
               key: `records/${entry.id}`
             }));
-          } else {
-            try {
-              const batch = writeBatch(db);
-              toAdd.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
-              await batch.commit();
-            } catch (_) {
-              toAdd.forEach(entry => enqueueOperation({
-                type: 'set',
-                col: 'records',
-                id: entry.id,
-                data: entry.data,
-                key: `records/${entry.id}`
-              }));
-            }
           }
         }
+
         render();
-        $('preloadStatus').textContent = `${addedCount} adresse(s) ajoutée(s) (${targetSector}).`;
+        $('preloadStatus').textContent =
+          `${toAdd.length} adresse(s) BAN importée(s) dans « ${targetSector} »` +
+          (duplicatesCount ? ` (${duplicatesCount} doublon(s) ignoré(s))` : '') + '.';
+        say(`${toAdd.length} adresse(s) importée(s) dans « ${targetSector} ».`);
       } catch (err) {
         $('preloadStatus').textContent = 'Erreur : ' + err.message;
       } finally {
