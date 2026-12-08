@@ -1,11 +1,3 @@
-Voici le fichier `index.html` complet intégrant :
-
-* Le **compte à rebours avant la fin de la tournée** placé directement sous le nom du compte dans la barre supérieure (`.topbar`).
-* Une **alerte visuelle** (`countdown-urgent`, fond rouge clair pulsant) dès que le temps restant passe sous les **10 derniers jours** (240 heures).
-* Le réglage Admin de la date/heure de fin de tournée dans le **Tableau de bord** (`#campaignEndInput`), synchronisé dans `config/global` (`campaignEndAt`) et sauvegardé en cache hors-ligne.
-* La restriction du secteur attribué sur la carte et dans le répertoire **Gestion**, ainsi que la protection de `syncDocOrQueue` / `deleteDocOrQueue` contre les erreurs `permission-denied`.
-
-```html
 <!doctype html>
 <html lang="fr">
 <head>
@@ -4404,5 +4396,3 @@ Voici le fichier `index.html` complet intégrant :
   </script>
 </body>
 </html>
-
-```
