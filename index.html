@@ -914,6 +914,14 @@
                   <option value="refused">Refus</option>
                 </select>
               </div>
+              <div>
+                <label for="sortOrder">Trier les adresses</label>
+                <select id="sortOrder">
+                  <option value="street_num">Rue puis numéros (1, 2, 3…)</option>
+                  <option value="street_parity">Rue puis pairs / impairs (2, 4… puis 1, 3…)</option>
+                  <option value="alpha">Ordre alphabétique (texte complet)</option>
+                </select>
+              </div>
               <div class="global-view" id="adminSectorFilterWrap">
                 <label for="sectorFilter">Filtrer par secteur</label>
                 <select id="sectorFilter">
@@ -2909,6 +2917,50 @@
       }
     }
 
+    function parseStreetAddress(addr) {
+      const full = String(addr || '').trim();
+      const commaIdx = full.indexOf(',');
+      const head = (commaIdx >= 0 ? full.slice(0, commaIdx) : full).trim();
+      const tail = (commaIdx >= 0 ? full.slice(commaIdx + 1) : '').trim();
+      const match = head.match(/^(\d+)\s*(bis|ter|quater|[a-z](?=\s|$))?\s*,?\s*(.*)$/i);
+      if (match) {
+        return {
+          street: (match[3] || head).trim().toLocaleLowerCase('fr'),
+          num: Number(match[1]),
+          suffix: (match[2] || '').trim().toLocaleLowerCase('fr'),
+          city: tail.toLocaleLowerCase('fr')
+        };
+      }
+      return {
+        street: head.toLocaleLowerCase('fr'),
+        num: Infinity,
+        suffix: '',
+        city: tail.toLocaleLowerCase('fr')
+      };
+    }
+
+    function compareRecordsBySortOrder(a, b, sortOrder) {
+      if (sortOrder === 'alpha') {
+        return a.addr.localeCompare(b.addr, 'fr') ||
+          String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr', { numeric: true, sensitivity: 'base' });
+      }
+      const pa = parseStreetAddress(a.addr);
+      const pb = parseStreetAddress(b.addr);
+      const streetCmp = pa.street.localeCompare(pb.street, 'fr', { numeric: true, sensitivity: 'base' });
+      if (streetCmp !== 0) return streetCmp;
+      if (sortOrder === 'street_parity') {
+        const parA = Number.isFinite(pa.num) ? (pa.num % 2) : 2;
+        const parB = Number.isFinite(pb.num) ? (pb.num % 2) : 2;
+        if (parA !== parB) return parA - parB;
+      }
+      if (pa.num !== pb.num) return pa.num - pb.num;
+      const sufCmp = pa.suffix.localeCompare(pb.suffix, 'fr');
+      if (sufCmp !== 0) return sufCmp;
+      const cityCmp = pa.city.localeCompare(pb.city, 'fr');
+      if (cityCmp !== 0) return cityCmp;
+      return String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr', { numeric: true, sensitivity: 'base' });
+    }
+
     function render() {
       if (!currentUser) return;
 
@@ -3053,9 +3105,9 @@
             const dbDist = getRecordDistanceMeters(b);
             if (da !== dbDist) return da - dbDist;
           }
+          const sortOrder = $('sortOrder')?.value || 'street_num';
           return (canViewGlobal() ? (a.sector || '').localeCompare(b.sector || '', 'fr') : 0) ||
-            a.addr.localeCompare(b.addr, 'fr') ||
-            String(a.unitLabel || '').localeCompare(String(b.unitLabel || ''), 'fr');
+            compareRecordsBySortOrder(a, b, sortOrder);
         });
 
       const sectorSuffix = !isAdmin()
@@ -4158,6 +4210,7 @@
 
     $('search').addEventListener('input', render);
     $('filter').addEventListener('change', render);
+    $('sortOrder').addEventListener('change', render);
     $('sectorFilter').addEventListener('change', render);
     $('zoneFilter').addEventListener('change', render);
     $('zoneMode').addEventListener('change', render);
