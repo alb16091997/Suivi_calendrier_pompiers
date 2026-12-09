@@ -781,6 +781,24 @@
             <div class="stat">💳 Paiements (Esp / Chq / CB)<b id="paymentBreakdown" style="font-size:1rem">0 € · 0 € · 0 €</b></div>
           </div>
 
+          <section class="panel" id="cashSummaryPanel" style="margin:12px 0 0">
+            <div class="collapsible-head">
+              <h3 style="margin:0">💶 Synthèse de caisse & contrôles</h3>
+              <button type="button" class="toggle-soft-btn" id="toggleCashSummaryBtn" aria-expanded="false">Afficher</button>
+            </div>
+            <div id="cashSummaryBody" class="hidden">
+              <div class="grid" id="cashSummaryGrid">
+                <div class="stat">💵 Espèces<b id="cashTotal">0,00 €</b></div>
+                <div class="stat">🧾 Chèques<b id="checkTotal">0,00 €</b></div>
+                <div class="stat">💳 Carte bancaire<b id="cardTotal">0,00 €</b></div>
+                <div class="stat">📍 Sans GPS<b id="noGpsCount">0</b></div>
+                <div class="stat">⚠️ Visités à 0 cal. / 0 €<b id="zeroVisitCount">0</b></div>
+                <div class="stat">📅 Moy. cal. / visite<b id="avgCalPerVisit">0,0</b></div>
+              </div>
+              <p class="muted" id="cashAnomalyHint" style="margin:6px 0 0"></p>
+            </div>
+          </section>
+
           <div class="global-view" id="adminGlobalCounterBox">
             <h3>Compteur global (toute l'amicale)</h3>
             <div class="grid">
@@ -1015,6 +1033,7 @@
                   <option value="absent">Absents</option>
                   <option value="repass">Repasses planifiées</option>
                   <option value="refused">Refus</option>
+                  <option value="nogps">Sans coordonnées GPS</option>
                 </select>
               </div>
               <div class="global-view" id="adminSectorFilterWrap">
@@ -1200,6 +1219,7 @@
                   <option value="absent">Absents</option>
                   <option value="repass">Repasses planifiées</option>
                   <option value="refused">Refus</option>
+                  <option value="nogps">Sans coordonnées GPS</option>
                 </select>
               </div>
               <div class="global-view" id="adminMapSectorFilterWrap">
@@ -1388,6 +1408,7 @@
       });
     }
 
+    bindCollapseToggle('toggleCashSummaryBtn', 'cashSummaryBody', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleGlobalChipsBtn', 'globalBreakdown', 'Afficher détail', 'Masquer détail');
     bindCollapseToggle('togglePompierSummaryBtn', 'pompierSummaryCollapsible', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleSectorSummaryBtn', 'sectorSummaryCollapsible', 'Afficher', 'Masquer');
@@ -1496,6 +1517,15 @@
     const canViewGlobal = () => isAdmin() || isBureauAmicale(currentUser);
     const canEditRecord = item => !!currentUser && item.pompierId === currentUser.id;
     const hasRepass = item => Boolean(String(item.repassDate || '').trim() || String(item.repassSlot || '').trim());
+    const hasValidCoords = rec => {
+      const lat = Number(rec?.lat);
+      const lon = Number(rec?.lon);
+      return Number.isFinite(lat) &&
+        Number.isFinite(lon) &&
+        Math.abs(lat) <= 90 &&
+        Math.abs(lon) <= 180 &&
+        !(lat === 0 && lon === 0);
+    };
 
     function getDefaultCampaignEndIso() {
       const year = new Date().getFullYear();
@@ -3381,6 +3411,7 @@
     function matchFilter(record, filterVal) {
       if (filterVal === 'all') return true;
       if (filterVal === 'repass') return hasRepass(record);
+      if (filterVal === 'nogps') return !hasValidCoords(record);
       return record.status === filterVal;
     }
 
@@ -3414,13 +3445,7 @@
 
         if (!matchesSelectedZone(record, zoneFilter, zoneMode)) return false;
 
-        const lat = Number(record.lat);
-        const lon = Number(record.lon);
-        return Number.isFinite(lat) &&
-          Number.isFinite(lon) &&
-          Math.abs(lat) <= 90 &&
-          Math.abs(lon) <= 180 &&
-          !(lat === 0 && lon === 0);
+        return hasValidCoords(record);
       });
 
       visibleRecords.forEach(record => {
@@ -3533,6 +3558,38 @@
       if ($('absent')) $('absent').textContent = records.filter(x => x.status === 'absent').length;
       if ($('repassCount')) $('repassCount').textContent = records.filter(hasRepass).length;
       if ($('paymentBreakdown')) $('paymentBreakdown').textContent = formatPaymentsCompact(computePayments(records));
+
+      const cashSource = canViewGlobal() ? allCloudRecords : records;
+      const cashPayments = computePayments(cashSource);
+      const noGpsItems = cashSource.filter(x => !hasValidCoords(x));
+      const zeroVisitItems = cashSource.filter(
+        x => x.status === 'done' && Number(x.qty || 0) === 0 && Number(x.don || 0) === 0
+      );
+      const totalVisitsDone = cashSource.filter(x => x.status === 'done').length;
+      const totalQtySource = cashSource.reduce((s, x) => s + Number(x.qty || 0), 0);
+
+      if ($('cashTotal')) $('cashTotal').textContent = money(cashPayments.cash);
+      if ($('checkTotal')) $('checkTotal').textContent = money(cashPayments.check);
+      if ($('cardTotal')) $('cardTotal').textContent = money(cashPayments.card);
+      if ($('noGpsCount')) $('noGpsCount').textContent = noGpsItems.length;
+      if ($('zeroVisitCount')) $('zeroVisitCount').textContent = zeroVisitItems.length;
+      if ($('avgCalPerVisit')) {
+        $('avgCalPerVisit').textContent = totalVisitsDone > 0
+          ? (totalQtySource / totalVisitsDone).toFixed(1).replace('.', ',')
+          : '0,0';
+      }
+      if ($('cashAnomalyHint')) {
+        const parts = [];
+        if (noGpsItems.length > 0) {
+          parts.push(`${noGpsItems.length} adresse(s) sans GPS (invisibles sur la carte : utilisez le filtre « Sans coordonnées GPS »)`);
+        }
+        if (zeroVisitItems.length > 0) {
+          parts.push(`${zeroVisitItems.length} fiche(s) marquée(s) « Visité » avec 0 calendrier et 0 €`);
+        }
+        $('cashAnomalyHint').textContent = parts.length
+          ? 'À vérifier : ' + parts.join(' · ') + '.'
+          : 'Aucune anomalie détectée sur le périmètre affiché.';
+      }
 
       if ($('n1ArchiveInfo')) {
         if (historyN1Meta) {
@@ -3671,6 +3728,7 @@
           const distText = Number.isFinite(distM) ? ` · ~${esc(formatDistance(distM))}` : '';
           const n1Match = findHistoryN1Match(x.addr);
           const zoneWarn = getZoneMismatchMessage(x);
+          const missingGps = !hasValidCoords(x);
           return `
           <article class="entry">
             <div class="entry-head">
@@ -3678,11 +3736,12 @@
               <span class="pill">${esc(labels[x.status])}</span>
             </div>
             <p class="muted entry-meta">
-              ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || '—')}${x.pompierNom ? ' · ' + esc(x.pompierNom) : ''}${x.lat ? ' · GPS' : ''}${distText}${repassText}
+              ${canViewGlobal() ? `📍 ${esc(x.sector || 'Sans secteur')} · ` : ''}${esc(x.date || '—')}${x.pompierNom ? ' · ' + esc(x.pompierNom) : ''}${!missingGps ? ' · GPS' : ''}${distText}${repassText}
             </p>
             <p class="entry-summary">
               ${Number(x.qty || 0)} cal. · ${money(x.don)} (${esc(pm)})${x.notes ? ` · <span class="muted" style="font-weight:400">${esc(x.notes)}</span>` : ''}
             </p>
+            ${missingGps ? `<div class="zone-warn-box">📍 Aucune coordonnée GPS (non affichée sur la carte)</div>` : ''}
             ${zoneWarn ? `<div class="zone-warn-box">⚠️ ${esc(zoneWarn)}</div>` : ''}
             ${n1Match ? `<div class="n1-box">N-1 : ${esc(labels[n1Match.status] || n1Match.status || '—')} · ${Number(n1Match.qty || 0)} cal. · ${money(n1Match.don)}${n1Match.notes ? ` · ${esc(n1Match.notes)}` : ''}</div>` : ''}
             ${canEditRecord(x) ? `<div class="actions">
