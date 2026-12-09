@@ -97,6 +97,26 @@
       color: #991b1b;
       border-color: #f87171;
     }
+    button.toggle-soft-btn {
+      width: auto;
+      min-height: 40px;
+      padding: 7px 12px;
+      font-size: .86rem;
+      background: #faf8f5;
+      border-color: #d6cfc7;
+    }
+    .collapsible-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .collapsible-head h2,
+    .collapsible-head h3 {
+      margin: 0;
+    }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
     .row > * { flex: 1 1 180px; min-width: 0; }
     .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 10px 0; }
@@ -731,19 +751,33 @@
               <p class="muted" style="margin:6px 0 0">Visible sous le nom de chaque pompier avec alerte visuelle dans les 10 derniers jours.</p>
             </div>
 
-            <div id="globalBreakdown" class="breakdown"></div>
+            <div class="collapsible-head" style="margin-top:10px">
+              <span class="muted">Détail rapide par pompier</span>
+              <button type="button" class="toggle-soft-btn" id="toggleGlobalChipsBtn" aria-expanded="false">Afficher détail</button>
+            </div>
+            <div id="globalBreakdown" class="breakdown hidden"></div>
           </div>
 
           <div class="global-view" id="adminPompierSummaryBox">
-            <h3>Récapitulatif détaillé par pompier</h3>
-            <p class="muted">Compare l'activité, les calendriers distribués, les dons et les modes de paiement de chaque profil.</p>
-            <div id="pompierSummary" class="sector-summary-list"></div>
+            <div class="collapsible-head" style="margin-top:14px">
+              <h3>Récapitulatif détaillé par pompier</h3>
+              <button type="button" class="toggle-soft-btn" id="togglePompierSummaryBtn" aria-expanded="false">Afficher</button>
+            </div>
+            <div id="pompierSummaryCollapsible" class="hidden">
+              <p class="muted" style="margin-top:0">Compare l'activité, les calendriers distribués, les dons et les modes de paiement de chaque profil.</p>
+              <div id="pompierSummary" class="sector-summary-list"></div>
+            </div>
           </div>
 
           <div class="global-view" id="adminSectorSummaryBox">
-            <h3>Récapitulatif global par secteur (tous pompiers)</h3>
-            <p class="muted">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
-            <div id="sectorSummary" class="sector-summary-list"></div>
+            <div class="collapsible-head" style="margin-top:14px">
+              <h3>Récapitulatif global par secteur (tous pompiers)</h3>
+              <button type="button" class="toggle-soft-btn" id="toggleSectorSummaryBtn" aria-expanded="false">Afficher</button>
+            </div>
+            <div id="sectorSummaryCollapsible" class="hidden">
+              <p class="muted" style="margin-top:0">Cumule les passages et distributions de tous les profils sur chaque secteur de tournée.</p>
+              <div id="sectorSummary" class="sector-summary-list"></div>
+            </div>
           </div>
         </section>
       </div>
@@ -751,50 +785,55 @@
       <!-- ONGLET 2 : GESTION DES ADRESSES -->
       <div id="homeView" class="hidden">
         <section class="panel admin-only" id="adminSectorsPanel">
-          <h2>Secteurs de tournées, préchargement & import CSV</h2>
-          <p class="muted">Ajoutez un secteur, préchargez des adresses (max. 25) depuis la Base Adresse Nationale ou importez un fichier CSV d'un secteur.</p>
-
-          <form id="sectorForm" class="row" style="align-items:flex-end">
-            <div>
-              <label for="newSectorName">Nouveau secteur</label>
-              <input id="newSectorName" placeholder="Ex. Nord-Bourg, Saint-Jean, Zone Est…">
-            </div>
-            <div>
-              <button class="primary" type="submit" style="width:100%">Ajouter le secteur</button>
-            </div>
-          </form>
-
-          <div class="admin-subbox" style="margin-top:12px">
-            <label for="preloadQuery" style="margin-top:0">Préchargement rapide d'adresses (commune, rue ou lieu-dit)</label>
-            <div class="row" style="align-items:flex-end">
-              <div>
-                <input id="preloadQuery" placeholder="Ex. Rue des Écoles Plouëc-du-Trieux">
-              </div>
-              <div>
-                <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger</button>
-              </div>
-            </div>
-            <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
+          <div class="collapsible-head">
+            <h2>Secteurs, préchargement BAN & import CSV</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleAdminSectorsBtn" aria-expanded="false">Afficher</button>
           </div>
+          <div id="adminSectorsBody" class="hidden">
+            <p class="muted" style="margin-top:0">Ajoutez un secteur, préchargez des adresses (max. 25) depuis la Base Adresse Nationale ou importez un fichier CSV d'un secteur.</p>
 
-          <div class="admin-subbox" style="margin-top:12px">
-            <label for="csvSectorImportInput" style="margin-top:0">Import CSV d'un secteur (Admin)</label>
-            <div class="row" style="align-items:flex-end">
+            <form id="sectorForm" class="row" style="align-items:flex-end">
               <div>
-                <label for="csvImportSectorSelect" style="margin-top:4px">Secteur cible</label>
-                <select id="csvImportSectorSelect"></select>
+                <label for="newSectorName">Nouveau secteur</label>
+                <input id="newSectorName" placeholder="Ex. Nord-Bourg, Saint-Jean, Zone Est…">
               </div>
               <div>
-                <label for="csvSectorImportInput" style="margin-top:4px">Fichier CSV (.csv, .txt)</label>
-                <input id="csvSectorImportInput" type="file" accept=".csv,.txt,text/csv">
+                <button class="primary" type="submit" style="width:100%">Ajouter le secteur</button>
               </div>
+            </form>
+
+            <div class="admin-subbox" style="margin-top:12px">
+              <label for="preloadQuery" style="margin-top:0">Préchargement rapide d'adresses (commune, rue ou lieu-dit)</label>
+              <div class="row" style="align-items:flex-end">
+                <div>
+                  <input id="preloadQuery" placeholder="Ex. Rue des Écoles Plouëc-du-Trieux">
+                </div>
+                <div>
+                  <button type="button" id="preloadBanBtn" style="width:100%">📥 Précharger</button>
+                </div>
+              </div>
+              <p class="muted" id="preloadStatus" style="margin:6px 0 0"></p>
             </div>
-            <p class="muted" id="csvImportStatus" style="margin:6px 0 0">
-              Colonnes reconnues : <code>adresse</code> (obligatoire), <code>lot</code>/<code>appartement</code>, <code>secteur</code>, <code>statut</code>, <code>calendriers</code>, <code>don</code>, <code>paiement</code>, <code>observations</code>, <code>lat</code>, <code>lon</code> (ou 1 seule colonne d'adresses).
-            </p>
-          </div>
 
-          <div id="sectorsChips" class="breakdown"></div>
+            <div class="admin-subbox" style="margin-top:12px">
+              <label for="csvSectorImportInput" style="margin-top:0">Import CSV d'un secteur (Admin)</label>
+              <div class="row" style="align-items:flex-end">
+                <div>
+                  <label for="csvImportSectorSelect" style="margin-top:4px">Secteur cible</label>
+                  <select id="csvImportSectorSelect"></select>
+                </div>
+                <div>
+                  <label for="csvSectorImportInput" style="margin-top:4px">Fichier CSV (.csv, .txt)</label>
+                  <input id="csvSectorImportInput" type="file" accept=".csv,.txt,text/csv">
+                </div>
+              </div>
+              <p class="muted" id="csvImportStatus" style="margin:6px 0 0">
+                Colonnes reconnues : <code>adresse</code> (obligatoire), <code>lot</code>/<code>appartement</code>, <code>secteur</code>, <code>statut</code>, <code>calendriers</code>, <code>don</code>, <code>paiement</code>, <code>observations</code>, <code>lat</code>, <code>lon</code> (ou 1 seule colonne d'adresses).
+              </p>
+            </div>
+
+            <div id="sectorsChips" class="breakdown"></div>
+          </div>
         </section>
 
         <section class="panel">
@@ -948,119 +987,134 @@
         </section>
 
         <section class="panel" id="changePinPanel">
-          <h2>Modifier mon code PIN</h2>
-          <p class="muted">Changez votre code PIN personnel (4 caractères minimum). Votre mot de passe Firebase Auth sera mis à jour automatiquement.</p>
-          <form id="changePinForm" novalidate>
-            <div class="row">
-              <div>
-                <label for="currentPinInput">Code PIN actuel *</label>
-                <input id="currentPinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN actuel">
+          <div class="collapsible-head">
+            <h2>Modifier mon code PIN</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleChangePinBtn" aria-expanded="false">Afficher</button>
+          </div>
+          <div id="changePinBody" class="hidden">
+            <p class="muted" style="margin-top:0">Changez votre code PIN personnel (4 caractères minimum). Votre mot de passe Firebase Auth sera mis à jour automatiquement.</p>
+            <form id="changePinForm" novalidate>
+              <div class="row">
+                <div>
+                  <label for="currentPinInput">Code PIN actuel *</label>
+                  <input id="currentPinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN actuel">
+                </div>
+                <div>
+                  <label for="newPinInput">Nouveau code PIN (4 min.) *</label>
+                  <input id="newPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Nouveau PIN">
+                </div>
+                <div>
+                  <label for="confirmPinInput">Confirmer le nouveau PIN *</label>
+                  <input id="confirmPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Confirmer PIN">
+                </div>
               </div>
-              <div>
-                <label for="newPinInput">Nouveau code PIN (4 min.) *</label>
-                <input id="newPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Nouveau PIN">
-              </div>
-              <div>
-                <label for="confirmPinInput">Confirmer le nouveau PIN *</label>
-                <input id="confirmPinInput" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Confirmer PIN">
-              </div>
-            </div>
-            <div class="row" style="margin-top:12px">
-              <button class="primary" type="submit">Mettre à jour mon PIN</button>
-            </div>
-          </form>
-        </section>
-
-        <section class="panel admin-only" id="adminProfilesPanel">
-          <h2>Administration des profils et droits</h2>
-          <p class="muted">Réservé au rôle <strong>Admin</strong> : créez des secteurs de tournées, attribuez les rôles et secteurs de chaque pompier.</p>
-
-          <div class="admin-subbox">
-            <form id="adminSectorForm" class="row" style="align-items:flex-end">
-              <div>
-                <label for="adminNewSectorName" style="margin-top:0">Créer un secteur de tournée</label>
-                <input id="adminNewSectorName" placeholder="Ex. Bourg Centre, Route de Guingamp…">
-              </div>
-              <div>
-                <button type="submit" style="width:100%">+ Créer ce secteur</button>
+              <div class="row" style="margin-top:12px">
+                <button class="primary" type="submit">Mettre à jour mon PIN</button>
               </div>
             </form>
           </div>
+        </section>
 
-          <form id="registerForm" novalidate>
-            <div class="row">
-              <div>
-                <label for="newId">Identifiant / matricule *</label>
-                <input id="newId" placeholder="Ex. martin ou 1042">
-              </div>
-              <div>
-                <label for="newName">Nom affiché *</label>
-                <input id="newName" placeholder="Ex. L. Martin">
-              </div>
+        <section class="panel admin-only" id="adminProfilesPanel">
+          <div class="collapsible-head">
+            <h2>Administration des profils et droits</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleAdminProfilesBtn" aria-expanded="false">Afficher</button>
+          </div>
+          <div id="adminProfilesBody" class="hidden">
+            <p class="muted" style="margin-top:0">Réservé au rôle <strong>Admin</strong> : créez des secteurs de tournées, attribuez les rôles et secteurs de chaque pompier.</p>
+
+            <div class="admin-subbox">
+              <form id="adminSectorForm" class="row" style="align-items:flex-end">
+                <div>
+                  <label for="adminNewSectorName" style="margin-top:0">Créer un secteur de tournée</label>
+                  <input id="adminNewSectorName" placeholder="Ex. Bourg Centre, Route de Guingamp…">
+                </div>
+                <div>
+                  <button type="submit" style="width:100%">+ Créer ce secteur</button>
+                </div>
+              </form>
             </div>
 
-            <div class="row">
-              <div>
-                <label for="newRole">Rôle *</label>
-                <select id="newRole">
-                  <option value="user">Utilisateur normal</option>
-                  <option value="admin">Admin (tous les droits)</option>
-                </select>
+            <form id="registerForm" novalidate>
+              <div class="row">
+                <div>
+                  <label for="newId">Identifiant / matricule *</label>
+                  <input id="newId" placeholder="Ex. martin ou 1042">
+                </div>
+                <div>
+                  <label for="newName">Nom affiché *</label>
+                  <input id="newName" placeholder="Ex. L. Martin">
+                </div>
               </div>
-              <div>
-                <label for="newUserSector">Secteur attribué</label>
-                <select id="newUserSector">
-                  <option value="">Aucun secteur par défaut</option>
-                </select>
+
+              <div class="row">
+                <div>
+                  <label for="newRole">Rôle *</label>
+                  <select id="newRole">
+                    <option value="user">Utilisateur normal</option>
+                    <option value="admin">Admin (tous les droits)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="newUserSector">Secteur attribué</label>
+                  <select id="newUserSector">
+                    <option value="">Aucun secteur par défaut</option>
+                  </select>
+                </div>
               </div>
-            </div>
 
-            <label style="display:flex;align-items:center;gap:8px;font-weight:600">
-              <input id="newBureauAmicale" type="checkbox" style="width:auto">
-              Accorder l'accès Bureau amicale (consultation globale)
-            </label>
+              <label style="display:flex;align-items:center;gap:8px;font-weight:600">
+                <input id="newBureauAmicale" type="checkbox" style="width:auto">
+                Accorder l'accès Bureau amicale (consultation globale)
+              </label>
 
-            <label for="newPin">Code PIN (4 chiffres min.) *</label>
-            <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
+              <label for="newPin">Code PIN (4 chiffres min.) *</label>
+              <input id="newPin" type="password" inputmode="numeric" placeholder="Ex. 4321">
 
-            <div class="row" style="margin-top:12px">
-              <button class="primary" type="submit">Créer le profil</button>
-            </div>
-          </form>
+              <div class="row" style="margin-top:12px">
+                <button class="primary" type="submit">Créer le profil</button>
+              </div>
+            </form>
 
-          <h3>Profils enregistrés</h3>
-          <div id="profilesList"></div>
+            <h3>Profils enregistrés</h3>
+            <div id="profilesList"></div>
+          </div>
         </section>
 
         <section class="panel">
-          <h2>Exporter, historique N-1 et sauvegarder</h2>
-          <p>Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
-          <div class="row">
-            <button class="primary" id="csvBtn" type="button">Exporter mon CSV</button>
-            <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
+          <div class="collapsible-head">
+            <h2>Exporter, historique N-1 et sauvegarder</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleExportPanelBtn" aria-expanded="false">Afficher</button>
           </div>
-
-          <div class="global-view" id="globalExportTools" style="margin-top:10px">
+          <div id="exportPanelBody" class="hidden">
+            <p style="margin-top:0">Le CSV s'ouvre avec Excel ou LibreOffice. Le JSON conserve les données pour les réimporter dans l'application.</p>
             <div class="row">
-              <button class="primary" id="globalCsvBtn" type="button">📊 Exporter CSV global (toutes tournées)</button>
-            </div>
-          </div>
-
-          <p class="muted" id="n1ArchiveInfo" style="margin:10px 0 0"></p>
-
-          <div class="admin-only" id="adminDataTools">
-            <div class="row" style="margin-top:10px">
-              <button id="archiveN1Btn" type="button">📚 Archiver campagne actuelle en N-1 (Admin)</button>
-              <button id="dedupeRecordsBtn" type="button">🧹 Fusionner les doublons (Admin)</button>
+              <button class="primary" id="csvBtn" type="button">Exporter mon CSV</button>
+              <button id="jsonBtn" type="button">Télécharger sauvegarde JSON</button>
             </div>
 
-            <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
-            <input id="restore" type="file" accept=".json,application/json">
-            <p class="muted">La suppression des données et l'importation JSON sont réservés au rôle <strong>Admin</strong>.</p>
-            <button id="clearBtn" type="button" style="width:100%">Effacer les données de ce pompier</button>
-          </div>
+            <div class="global-view" id="globalExportTools" style="margin-top:10px">
+              <div class="row">
+                <button class="primary" id="globalCsvBtn" type="button">📊 Exporter CSV global (toutes tournées)</button>
+              </div>
+            </div>
 
-          <p class="muted" id="restrictedInfo">Votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Les statistiques globales et la consultation de toutes les adresses sont réservées au Bureau amicale et à l'Admin. La gestion des profils, l'import JSON et la suppression globale restent réservés à l'Admin.</p>
+            <p class="muted" id="n1ArchiveInfo" style="margin:10px 0 0"></p>
+
+            <div class="admin-only" id="adminDataTools">
+              <div class="row" style="margin-top:10px">
+                <button id="archiveN1Btn" type="button">📚 Archiver campagne actuelle en N-1 (Admin)</button>
+                <button id="dedupeRecordsBtn" type="button">🧹 Fusionner les doublons (Admin)</button>
+              </div>
+
+              <label for="restore">Restaurer une sauvegarde JSON (Admin)</label>
+              <input id="restore" type="file" accept=".json,application/json">
+              <p class="muted">La suppression des données et l'importation JSON sont réservés au rôle <strong>Admin</strong>.</p>
+              <button id="clearBtn" type="button" style="width:100%">Effacer les données de ce pompier</button>
+            </div>
+
+            <p class="muted" id="restrictedInfo">Votre secteur attribué apparaît en haut à côté de votre nom et est verrouillé sur vos fiches. Les statistiques globales et la consultation de toutes les adresses sont réservées au Bureau amicale et à l'Admin. La gestion des profils, l'import JSON et la suppression globale restent réservés à l'Admin.</p>
+          </div>
         </section>
 
         <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
@@ -1069,68 +1123,73 @@
       <!-- ONGLET 3 : CARTE -->
       <div id="mapView" class="hidden">
         <section class="panel">
-          <h2>Carte des distributions</h2>
-
-          <div class="row">
-            <div>
-              <label for="mapFilter">Filtrer par état / repasse</label>
-              <select id="mapFilter">
-                <option value="all">Tous les états</option>
-                <option value="todo">À faire</option>
-                <option value="done">Visités</option>
-                <option value="absent">Absents</option>
-                <option value="repass">Repasses planifiées</option>
-                <option value="refused">Refus</option>
-              </select>
-            </div>
-            <div class="global-view" id="adminMapSectorFilterWrap">
-              <label for="mapSectorFilter">Filtrer par secteur</label>
-              <select id="mapSectorFilter">
-                <option value="all">Tous les secteurs</option>
-              </select>
-            </div>
+          <div class="collapsible-head">
+            <h2>Carte des distributions</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleMapControlsBtn" aria-expanded="false">Filtres & zones</button>
           </div>
 
-          <div class="row admin-only" id="adminMapZoneFilterRow">
-            <div>
-              <label for="mapZoneFilter">Filtrer par zone tracée</label>
-              <select id="mapZoneFilter">
-                <option value="all">Toutes les zones</option>
-              </select>
+          <div id="mapControlsBody" class="hidden">
+            <div class="row">
+              <div>
+                <label for="mapFilter">Filtrer par état / repasse</label>
+                <select id="mapFilter">
+                  <option value="all">Tous les états</option>
+                  <option value="todo">À faire</option>
+                  <option value="done">Visités</option>
+                  <option value="absent">Absents</option>
+                  <option value="repass">Repasses planifiées</option>
+                  <option value="refused">Refus</option>
+                </select>
+              </div>
+              <div class="global-view" id="adminMapSectorFilterWrap">
+                <label for="mapSectorFilter">Filtrer par secteur</label>
+                <select id="mapSectorFilter">
+                  <option value="all">Tous les secteurs</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label for="mapZoneMode">Position par rapport à la zone</label>
-              <select id="mapZoneMode">
-                <option value="inside">Dans la zone</option>
-                <option value="outside">Hors de la zone</option>
-              </select>
-            </div>
-          </div>
 
-          <div class="row" style="margin-top:8px">
-            <button type="button" id="centerZoneBtn">🎯 Recentrer sur la zone active</button>
-          </div>
-
-          <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
-            <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
-            <div class="row" style="align-items:flex-end">
+            <div class="row admin-only" id="adminMapZoneFilterRow">
               <div>
-                <select id="zoneSectorSelect" aria-label="Secteur de la zone à tracer"></select>
+                <label for="zoneFilter">Filtrer par zone tracée</label>
+                <select id="zoneFilter">
+                  <option value="all">Toutes les zones</option>
+                </select>
               </div>
               <div>
-                <button type="button" id="startDrawZoneBtn">✏️ Tracer une zone</button>
-              </div>
-              <div>
-                <button type="button" class="primary hidden" id="finishDrawZoneBtn">✓ Valider la zone</button>
-              </div>
-              <div>
-                <button type="button" class="hidden" id="cancelDrawZoneBtn">Annuler</button>
-              </div>
-              <div>
-                <button type="button" id="deleteZoneBtn">🗑️ Supprimer zone</button>
+                <label for="zoneMode">Position par rapport à la zone</label>
+                <select id="zoneMode">
+                  <option value="inside">Dans la zone</option>
+                  <option value="outside">Hors de la zone</option>
+                </select>
               </div>
             </div>
-            <p class="muted" id="zoneDrawStatus" style="margin:6px 0 0">Cliquez sur « Tracer une zone » puis cliquez sur la carte pour poser des sommets (3 minimum).</p>
+
+            <div class="row" style="margin-top:8px">
+              <button type="button" id="centerZoneBtn">🎯 Recentrer sur la zone active</button>
+            </div>
+
+            <div class="admin-subbox admin-only" id="zoneDrawingBox" style="margin-top:12px">
+              <label for="zoneSectorSelect" style="margin-top:0">Délimitation de zone par polygone (Admin)</label>
+              <div class="row" style="align-items:flex-end">
+                <div>
+                  <select id="zoneSectorSelect" aria-label="Secteur de la zone à tracer"></select>
+                </div>
+                <div>
+                  <button type="button" id="startDrawZoneBtn">✏️ Tracer une zone</button>
+                </div>
+                <div>
+                  <button type="button" class="primary hidden" id="finishDrawZoneBtn">✓ Valider la zone</button>
+                </div>
+                <div>
+                  <button type="button" class="hidden" id="cancelDrawZoneBtn">Annuler</button>
+                </div>
+                <div>
+                  <button type="button" id="deleteZoneBtn">🗑️ Supprimer zone</button>
+                </div>
+              </div>
+              <p class="muted" id="zoneDrawStatus" style="margin:6px 0 0">Cliquez sur « Tracer une zone » puis cliquez sur la carte pour poser des sommets (3 minimum).</p>
+            </div>
           </div>
 
           <p id="mapStats" class="muted"></p>
@@ -1256,6 +1315,26 @@
     } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
     const $ = id => document.getElementById(id);
+
+    function bindCollapseToggle(btnId, targetId, showLabel = 'Afficher', hideLabel = 'Masquer') {
+      const btn = $(btnId);
+      const target = $(targetId);
+      if (!btn || !target) return;
+      btn.addEventListener('click', () => {
+        const isNowHidden = target.classList.toggle('hidden');
+        btn.setAttribute('aria-expanded', String(!isNowHidden));
+        btn.textContent = isNowHidden ? showLabel : hideLabel;
+      });
+    }
+
+    bindCollapseToggle('toggleGlobalChipsBtn', 'globalBreakdown', 'Afficher détail', 'Masquer détail');
+    bindCollapseToggle('togglePompierSummaryBtn', 'pompierSummaryCollapsible', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleSectorSummaryBtn', 'sectorSummaryCollapsible', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleAdminSectorsBtn', 'adminSectorsBody', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleChangePinBtn', 'changePinBody', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleAdminProfilesBtn', 'adminProfilesBody', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleExportPanelBtn', 'exportPanelBody', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleMapControlsBtn', 'mapControlsBody', 'Filtres & zones', 'Masquer filtres');
 
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -3197,8 +3276,8 @@
       const assignedSector = String(currentUser?.sector || '').trim();
       const assignedSectorNorm = assignedSector.toLocaleLowerCase('fr');
       const sectorFilter = canViewGlobal() ? $('mapSectorFilter').value : 'all';
-      const zoneFilter = isAdmin() ? $('mapZoneFilter').value : (assignedSector || 'none');
-      const zoneMode = isAdmin() ? $('mapZoneMode').value : 'inside';
+      const zoneFilter = isAdmin() ? $('zoneFilter').value : (assignedSector || 'none');
+      const zoneMode = isAdmin() ? $('zoneMode').value : 'inside';
       const mapSource = isBureauAmicale(currentUser) && !isAdmin() ? allCloudRecords : records;
 
       const visibleRecords = mapSource.filter(record => {
@@ -3735,7 +3814,6 @@
       if (!confirm(`Supprimer la zone tracée pour « ${target.sectorName} » ?`)) return;
 
       sectorZones = sectorZones.filter(z => z.id !== target.id);
-      if ($('mapZoneFilter').value === target.sectorName) $('mapZoneFilter').value = 'all';
       if ($('zoneFilter').value === target.sectorName) $('zoneFilter').value = 'all';
       saveLocalSnapshot();
       await deleteDocOrQueue('sectorZones', target.id, `del/sectorZones/${target.id}`);
@@ -4579,15 +4657,19 @@
     $('search').addEventListener('input', render);
     $('filter').addEventListener('change', render);
     $('sectorFilter').addEventListener('change', render);
-    $('zoneFilter').addEventListener('change', render);
-    $('zoneMode').addEventListener('change', render);
+    $('zoneFilter').addEventListener('change', () => {
+      render();
+      if (!$('mapView').classList.contains('hidden') && !isDrawingZone) {
+        renderMap();
+        focusZoneOnMap($('zoneFilter').value);
+      }
+    });
+    $('zoneMode').addEventListener('change', () => {
+      render();
+      if (!$('mapView').classList.contains('hidden')) renderMap();
+    });
     $('mapFilter').addEventListener('change', renderMap);
     $('mapSectorFilter').addEventListener('change', renderMap);
-    $('mapZoneFilter').addEventListener('change', () => {
-      renderMap();
-      focusZoneOnMap($('mapZoneFilter').value);
-    });
-    $('mapZoneMode').addEventListener('change', renderMap);
     $('zoneSectorSelect').addEventListener('change', () => {
       if (!$('mapView').classList.contains('hidden') && !isDrawingZone) {
         focusZoneOnMap($('zoneSectorSelect').value.trim());
