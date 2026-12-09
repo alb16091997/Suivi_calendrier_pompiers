@@ -97,6 +97,17 @@
       color: #991b1b;
       border-color: #f87171;
     }
+    button.field-mode-btn {
+      background: #fffbeb;
+      color: #92400e;
+      border-color: #f59e0b;
+    }
+    button.field-mode-btn.active {
+      background: #b91c1c;
+      color: #fff;
+      border-color: #991b1b;
+      box-shadow: 0 2px 8px rgba(185, 28, 28, 0.25);
+    }
     button.toggle-soft-btn {
       width: auto;
       min-height: 40px;
@@ -331,6 +342,46 @@
     .msg-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
     .hidden { display: none !important; }
 
+    /* Mode terrain rapide : masque tout sauf la saisie d'adresse et le tri GPS */
+    body.field-focus-mode header,
+    body.field-focus-mode .topbar,
+    body.field-focus-mode .tabs,
+    body.field-focus-mode #dashboardView,
+    body.field-focus-mode #mapView,
+    body.field-focus-mode #memberCardView,
+    body.field-focus-mode #adminSectorsPanel,
+    body.field-focus-mode #changePinPanel,
+    body.field-focus-mode #adminProfilesPanel,
+    body.field-focus-mode #exportPanel,
+    body.field-focus-mode #homeFootnote {
+      display: none !important;
+    }
+    body.field-focus-mode .app {
+      padding-top: max(10px, env(safe-area-inset-top));
+    }
+    .field-focus-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      border-radius: 14px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+    .field-focus-bar span {
+      font-size: .88rem;
+      font-weight: 700;
+      color: #92400e;
+    }
+    .field-focus-bar button {
+      width: auto;
+      min-height: 40px;
+      padding: 6px 12px;
+      font-size: .85rem;
+    }
+
     .idle-warning {
       display: flex;
       align-items: center;
@@ -408,9 +459,13 @@
     }
     .topbar-actions {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
       width: 100%;
+    }
+    .topbar-actions button {
+      padding: 8px 6px;
+      font-size: .82rem;
     }
 
     .tabs {
@@ -687,6 +742,7 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button id="fieldFocusToggleBtn" class="field-mode-btn" type="button" aria-pressed="false">⚡ Mode terrain</button>
           <button id="refreshBtn" type="button">🔄 Actualiser</button>
           <button id="logoutBtn" type="button">Déconnexion</button>
         </div>
@@ -784,6 +840,11 @@
 
       <!-- ONGLET 2 : GESTION DES ADRESSES -->
       <div id="homeView" class="hidden">
+        <div id="fieldFocusBanner" class="field-focus-bar hidden">
+          <span>⚡ Mode terrain rapide actif</span>
+          <button type="button" id="exitFieldFocusBtn">Afficher tout</button>
+        </div>
+
         <section class="panel admin-only" id="adminSectorsPanel">
           <div class="collapsible-head">
             <h2>Secteurs, préchargement BAN & import CSV</h2>
@@ -836,7 +897,7 @@
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="addressFormPanel">
           <h2 id="formTitle">Ajouter une adresse</h2>
           <div class="row" style="margin-bottom:8px">
             <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
@@ -1081,7 +1142,7 @@
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="exportPanel">
           <div class="collapsible-head">
             <h2>Exporter, historique N-1 et sauvegarder</h2>
             <button type="button" class="toggle-soft-btn" id="toggleExportPanelBtn" aria-expanded="false">Afficher</button>
@@ -1117,7 +1178,7 @@
           </div>
         </section>
 
-        <p class="muted">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
+        <p class="muted" id="homeFootnote">La géolocalisation nécessite une connexion sécurisée (HTTPS ou localhost), l'autorisation du navigateur et Internet pour rechercher l'adresse postale. L'adresse GPS peut être approximative : contrôle-la avant l'enregistrement.</p>
       </div>
 
       <!-- ONGLET 3 : CARTE -->
@@ -1418,6 +1479,7 @@
     let lastGPS = null;
     let proximitySortActive = false;
     let proximityOrigin = null;
+    let fieldFocusMode = false;
     let inactivityTimer = null;
     let warningCountdownInterval = null;
     let initializingSession = false;
@@ -1656,6 +1718,10 @@
     }
 
     function setActiveTab(tabName) {
+      if (fieldFocusMode && tabName !== 'home') {
+        setFieldFocusMode(false);
+      }
+
       const isHome = tabName === 'home';
       const isDash = tabName === 'dashboard';
       const isMap = tabName === 'map';
@@ -1681,6 +1747,32 @@
         }
       } else if (isCard) {
         renderMemberCardPreview();
+      }
+    }
+
+    function setFieldFocusMode(enabled) {
+      fieldFocusMode = Boolean(enabled);
+      document.body.classList.toggle('field-focus-mode', fieldFocusMode);
+
+      const toggleBtn = $('fieldFocusToggleBtn');
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('active', fieldFocusMode);
+        toggleBtn.setAttribute('aria-pressed', String(fieldFocusMode));
+        toggleBtn.textContent = fieldFocusMode ? '✕ Quitter mode terrain' : '⚡ Mode terrain';
+      }
+
+      $('fieldFocusBanner')?.classList.toggle('hidden', !fieldFocusMode);
+
+      if (fieldFocusMode) {
+        $('homeView')?.classList.remove('hidden');
+        $('dashboardView')?.classList.add('hidden');
+        $('mapView')?.classList.add('hidden');
+        $('memberCardView')?.classList.add('hidden');
+        $('homeTab')?.classList.add('active');
+        $('dashboardTab')?.classList.remove('active');
+        $('mapTab')?.classList.remove('active');
+        $('memberCardTab')?.classList.remove('active');
+        $('address')?.focus({ preventScroll: true });
       }
     }
 
@@ -3213,6 +3305,7 @@
       stopInactivityWatcher();
       stopCampaignCountdownWatcher();
       resetZoneDraftState();
+      setFieldFocusMode(false);
       currentUser = null;
       records = [];
       allCloudRecords = [];
@@ -3257,6 +3350,7 @@
       fillMemberCardForm(currentUser.memberCard || {});
       await renderMemberCardPreview();
       resetForm();
+      setFieldFocusMode(false);
       setActiveTab('dashboard');
       render();
       initMapIfNeeded();
@@ -3676,6 +3770,13 @@
     $('dashboardTab')?.addEventListener('click', () => setActiveTab('dashboard'));
     $('mapTab')?.addEventListener('click', () => setActiveTab('map'));
     $('memberCardTab')?.addEventListener('click', () => setActiveTab('memberCard'));
+
+    $('fieldFocusToggleBtn')?.addEventListener('click', () => {
+      setFieldFocusMode(!fieldFocusMode);
+    });
+    $('exitFieldFocusBtn')?.addEventListener('click', () => {
+      setFieldFocusMode(false);
+    });
 
     $('memberCardFileInput')?.addEventListener('change', async e => {
       if (!currentUser) return;
@@ -5047,4 +5148,3 @@
   </script>
 </body>
 </html>
-
