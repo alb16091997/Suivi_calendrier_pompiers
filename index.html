@@ -3272,7 +3272,7 @@
         });
 
         allCloudRecords = allCloudRecords.map(r => updatesById.get(r.id) || r);
-        records = allCloudRecords.filter(item => item.pompierId === currentUser.id);
+        records = allCloudRecords.filter(belongsToUserTour);
         saveLocalSnapshot();
 
         const entries = Array.from(updatesById.values()).map(d => ({ id: d.id, data: d }));
@@ -5024,7 +5024,7 @@
           const allList = [];
           allSnap.forEach(d => allList.push({ id: d.id, ...d.data() }));
           allCloudRecords = allList;
-          records = allList.filter(item => item.pompierId === currentUser.id);
+          records = allList.filter(belongsToUserTour);
         }
 
         $('registerForm')?.reset();
@@ -5502,7 +5502,7 @@
           .map(r => updatedById.get(r.id) || r);
 
         allCloudRecords = nextAll;
-        records = nextAll.filter(r => r.pompierId === currentUser.id);
+        records = nextAll.filter(belongsToUserTour);
         saveLocalSnapshot();
 
         const updatesList = Array.from(updatedById.values());
