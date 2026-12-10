@@ -575,6 +575,27 @@
       padding: 11px;
       margin-bottom: 12px;
     }
+    .reassign-list {
+      max-height: 360px;
+      overflow-y: auto;
+      border: 1px solid #ede8e2;
+      border-radius: 12px;
+      margin-top: 8px;
+      background: #fff;
+    }
+    .reassign-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 0;
+      padding: 10px 12px;
+      border-top: 1px solid #ede8e2;
+      font-weight: 400;
+      cursor: pointer;
+    }
+    .reassign-item:first-child { border-top: 0; }
+    .reassign-item input[type="checkbox"] { flex: 0 0 auto; margin-top: 3px; }
+    .reassign-item-text { min-width: 0; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.35; }
 
     @media (min-width: 640px) {
       .topbar {
@@ -912,6 +933,50 @@
             </div>
 
             <div id="sectorsChips" class="breakdown"></div>
+          </div>
+        </section>
+
+        <section class="panel admin-only" id="adminReassignPanel">
+          <h2>Réaffectation des adresses (Admin)</h2>
+          <p class="muted">Sélectionnez des adresses de toutes les tournées, puis attribuez-les à un pompier et/ou à un secteur.</p>
+
+          <div class="row">
+            <div>
+              <label for="reassignSectorFilter" style="margin-top:0">Filtrer par secteur</label>
+              <select id="reassignSectorFilter">
+                <option value="all">Tous les secteurs</option>
+              </select>
+            </div>
+            <div>
+              <label for="reassignOwnerFilter" style="margin-top:0">Filtrer par pompier</label>
+              <select id="reassignOwnerFilter">
+                <option value="all">Tous les pompiers</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:8px">
+            <button type="button" id="reassignSelectAllBtn">Tout sélectionner (filtrées)</button>
+            <button type="button" id="reassignClearBtn">Tout désélectionner</button>
+          </div>
+          <p class="muted" id="reassignCount" style="margin:8px 0 0"></p>
+          <div id="reassignList" class="reassign-list"></div>
+
+          <div class="admin-subbox" style="margin-top:12px">
+            <div class="row" style="align-items:flex-end">
+              <div>
+                <label for="reassignTargetOwner" style="margin-top:0">Attribuer à</label>
+                <select id="reassignTargetOwner"></select>
+              </div>
+              <div>
+                <label for="reassignTargetSector" style="margin-top:0">Secteur</label>
+                <select id="reassignTargetSector"></select>
+              </div>
+              <div>
+                <button type="button" class="primary" id="reassignApplyBtn" style="width:100%">Réaffecter la sélection</button>
+              </div>
+            </div>
+            <p class="muted" id="reassignStatus" style="margin:6px 0 0"></p>
           </div>
         </section>
 
@@ -1491,6 +1556,7 @@
     let flushingQueue = false;
     let currentUser = null;
     let records = [];
+    const reassignSelectedIds = new Set();
     let allCloudRecords = [];
     let userTarget = 0;
     let globalTarget = 0;
@@ -3086,6 +3152,196 @@
       syncSectorInputLock();
     }
 
+    function getReassignFilteredRecords() {
+      const sf = $('reassignSectorFilter')?.value || 'all';
+      const of = $('reassignOwnerFilter')?.value || 'all';
+      return allCloudRecords
+        .filter(item => {
+          const sec = String(item.sector || '').trim() || 'Sans secteur';
+          if (sf !== 'all' && sec !== sf) return false;
+          if (of === 'none' && item.pompierId) return false;
+          if (of !== 'all' && of !== 'none' && item.pompierId !== of) return false;
+          return true;
+        })
+        .sort((a, b) =>
+          String(a.sector || '').localeCompare(String(b.sector || ''), 'fr') ||
+          String(a.addr || '').localeCompare(String(b.addr || ''), 'fr')
+        );
+    }
+
+    function updateReassignCount(filteredCount = null) {
+      const count = filteredCount ?? getReassignFilteredRecords().length;
+      if ($('reassignCount')) {
+        $('reassignCount').textContent = `${reassignSelectedIds.size} adresse(s) sélectionnée(s) · ${count} affichée(s)`;
+      }
+    }
+
+    function renderReassignPanel() {
+      if (!isAdmin() || !$('reassignList')) return;
+
+      const sectorNames = Array.from(new Set([
+        ...sectors,
+        ...allCloudRecords.map(r => String(r.sector || '').trim()).filter(Boolean)
+      ])).sort((a, b) => a.localeCompare(b, 'fr'));
+      const hasUnsectored = allCloudRecords.some(r => !String(r.sector || '').trim());
+      const userOptions = users
+        .slice()
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'))
+        .map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`)
+        .join('');
+
+      const keepValue = (selectEl, html) => {
+        const prev = selectEl.value;
+        selectEl.innerHTML = html;
+        if (Array.from(selectEl.options).some(o => o.value === prev)) selectEl.value = prev;
+      };
+
+      keepValue($('reassignSectorFilter'), [
+        '<option value="all">Tous les secteurs</option>',
+        ...sectorNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`),
+        hasUnsectored ? '<option value="Sans secteur">Sans secteur</option>' : ''
+      ].join(''));
+      keepValue($('reassignOwnerFilter'), [
+        '<option value="all">Tous les pompiers</option>',
+        '<option value="none">Non attribuées</option>',
+        userOptions
+      ].join(''));
+      keepValue($('reassignTargetOwner'), [
+        '<option value="__keep__">Ne pas changer le pompier</option>',
+        '<option value="">Non attribuée</option>',
+        userOptions
+      ].join(''));
+      keepValue($('reassignTargetSector'), [
+        '<option value="">Ne pas changer le secteur</option>',
+        ...sectorNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`)
+      ].join(''));
+
+      const existingIds = new Set(allCloudRecords.map(r => r.id));
+      reassignSelectedIds.forEach(id => {
+        if (!existingIds.has(id)) reassignSelectedIds.delete(id);
+      });
+
+      const filtered = getReassignFilteredRecords();
+      $('reassignList').innerHTML = filtered.map(item => {
+        const ownerName = item.pompierId
+          ? (users.find(u => u.id === item.pompierId)?.name || item.pompierNom || item.pompierId)
+          : 'Non attribuée';
+        return `
+          <label class="reassign-item">
+            <input type="checkbox" data-reassign-id="${esc(item.id)}" ${reassignSelectedIds.has(item.id) ? 'checked' : ''}>
+            <span class="reassign-item-text">
+              <strong>${esc(item.addr)}${item.unitLabel ? ` (${esc(item.unitLabel)})` : ''}</strong><br>
+              <span class="muted">📍 ${esc(item.sector || 'Sans secteur')} · 👤 ${esc(ownerName)} · ${esc(labels[item.status] || item.status || '')}</span>
+            </span>
+          </label>`;
+      }).join('') || '<p class="muted" style="padding:10px 12px;margin:0">Aucune adresse ne correspond à ces filtres.</p>';
+
+      updateReassignCount(filtered.length);
+    }
+
+    async function applyReassignment() {
+      if (!isAdmin() || !currentUser) return;
+      const statusEl = $('reassignStatus');
+      const selected = allCloudRecords.filter(r => reassignSelectedIds.has(r.id));
+      if (!selected.length) {
+        statusEl.textContent = 'Sélectionnez au moins une adresse.';
+        return;
+      }
+
+      const ownerChoice = $('reassignTargetOwner').value;
+      const targetUser = ownerChoice && ownerChoice !== '__keep__'
+        ? users.find(u => u.id === ownerChoice)
+        : null;
+      const changeOwner = ownerChoice !== '__keep__';
+      if (changeOwner && ownerChoice !== '' && !targetUser) {
+        statusEl.textContent = 'Pompier introuvable.';
+        return;
+      }
+      const targetSector = $('reassignTargetSector').value.trim();
+      if (!changeOwner && !targetSector) {
+        statusEl.textContent = 'Choisissez un pompier ou un secteur à appliquer.';
+        return;
+      }
+
+      const destLabel = changeOwner
+        ? (targetUser ? targetUser.name : 'non attribuée')
+        : 'inchangé';
+      const sectorLabel = targetSector ? ` · secteur « ${targetSector} »` : '';
+      if (!confirm(`Réaffecter ${selected.length} adresse(s) à ${destLabel}${sectorLabel} ?`)) return;
+
+      $('reassignApplyBtn').disabled = true;
+      statusEl.textContent = 'Enregistrement de la réaffectation…';
+
+      try {
+        if (targetSector) await ensureSectorExists(targetSector);
+
+        const updatesById = new Map();
+        selected.forEach(r => {
+          const next = { ...r };
+          if (changeOwner) {
+            next.pompierId = targetUser ? targetUser.id : '';
+            next.pompierNom = targetUser ? targetUser.name : '';
+          }
+          if (targetSector) next.sector = targetSector;
+          updatesById.set(r.id, next);
+        });
+
+        allCloudRecords = allCloudRecords.map(r => updatesById.get(r.id) || r);
+        records = allCloudRecords.filter(item => item.pompierId === currentUser.id);
+        saveLocalSnapshot();
+
+        const entries = Array.from(updatesById.values()).map(d => ({ id: d.id, data: d }));
+        const chunkSize = 400;
+        let savedCount = 0;
+        let queuedCount = 0;
+        let cloudError = null;
+
+        for (let i = 0; i < entries.length; i += chunkSize) {
+          const chunk = entries.slice(i, i + chunkSize);
+          try {
+            const batch = writeBatch(db);
+            chunk.forEach(entry => batch.set(doc(db, 'records', entry.id), entry.data));
+            await batch.commit();
+            savedCount += chunk.length;
+          } catch (err) {
+            if (navigator.onLine === false || err?.code === 'unavailable') {
+              chunk.forEach(entry => enqueueOperation({
+                type: 'set',
+                col: 'records',
+                id: entry.id,
+                data: entry.data,
+                key: `records/${entry.id}`
+              }));
+              queuedCount += chunk.length;
+            } else {
+              console.error('Erreur Firestore lors de la réaffectation :', err);
+              cloudError = err;
+              break;
+            }
+          }
+        }
+
+        if (cloudError) {
+          await syncAllCloudData();
+          const hint = cloudError.code === 'permission-denied'
+            ? ' Vérifiez les règles Firestore : un Admin doit pouvoir modifier la collection « records ».'
+            : '';
+          statusEl.textContent = `Échec de la réaffectation (${cloudError.code || 'erreur'}) : ${cloudError.message || cloudError.code}.${hint}`;
+          return;
+        }
+
+        reassignSelectedIds.clear();
+        render();
+        const doneMsg = queuedCount > 0 && savedCount === 0
+          ? `Hors-ligne : ${queuedCount} réaffectation(s) mise(s) en file d’attente.`
+          : `${savedCount} adresse(s) réaffectée(s) à ${destLabel}${sectorLabel}.`;
+        statusEl.textContent = doneMsg;
+        say(doneMsg);
+      } finally {
+        $('reassignApplyBtn').disabled = false;
+      }
+    }
+
     function renderProfilesAdminList(knownSectorNames) {
       if (!isAdmin() || !$('profilesList')) return;
 
@@ -3758,6 +4014,7 @@
       }
 
       renderProfilesAdminList(knownSectorNames);
+      renderReassignPanel();
       renderMap();
     }
 
@@ -4317,6 +4574,25 @@
         if ($('preloadBanBtn')) $('preloadBanBtn').disabled = false;
       }
     });
+
+    $('reassignSectorFilter')?.addEventListener('change', () => renderReassignPanel());
+    $('reassignOwnerFilter')?.addEventListener('change', () => renderReassignPanel());
+    $('reassignSelectAllBtn')?.addEventListener('click', () => {
+      getReassignFilteredRecords().forEach(r => reassignSelectedIds.add(r.id));
+      renderReassignPanel();
+    });
+    $('reassignClearBtn')?.addEventListener('click', () => {
+      reassignSelectedIds.clear();
+      renderReassignPanel();
+    });
+    $('reassignList')?.addEventListener('change', e => {
+      const cb = e.target.closest('input[data-reassign-id]');
+      if (!cb) return;
+      if (cb.checked) reassignSelectedIds.add(cb.dataset.reassignId);
+      else reassignSelectedIds.delete(cb.dataset.reassignId);
+      updateReassignCount();
+    });
+    $('reassignApplyBtn')?.addEventListener('click', applyReassignment);
 
     $('csvSectorImportInput')?.addEventListener('change', async e => {
       if (!isAdmin()) return say('Import CSV réservé aux utilisateurs Admin.');
