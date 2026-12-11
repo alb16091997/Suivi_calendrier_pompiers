@@ -918,55 +918,65 @@
             </div>
 
             <div id="sectorsChips" class="breakdown"></div>
+          </div>
         </section>
 
         <section class="panel admin-only" id="adminReassignPanel">
-          <h2>Réaffectation des adresses (Admin)</h2>
-          <p class="muted">Sélectionnez des adresses de toutes les tournées, puis attribuez-les à un pompier et/ou à un secteur.</p>
-
-          <div class="row">
-            <div>
-              <label for="reassignSectorFilter" style="margin-top:0">Filtrer par secteur</label>
-              <select id="reassignSectorFilter">
-                <option value="all">Tous les secteurs</option>
-              </select>
-            </div>
-            <div>
-              <label for="reassignOwnerFilter" style="margin-top:0">Filtrer par pompier</label>
-              <select id="reassignOwnerFilter">
-                <option value="all">Tous les pompiers</option>
-              </select>
-            </div>
+          <div class="collapsible-head">
+            <h2>Réaffectation des adresses (Admin)</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleAdminReassignBtn" aria-expanded="false">Afficher</button>
           </div>
+          <div id="adminReassignBody" class="hidden">
+            <p class="muted" style="margin-top:0">Sélectionnez des adresses de toutes les tournées, puis attribuez-les à un pompier et/ou à un secteur.</p>
 
-          <div class="row" style="margin-top:8px">
-            <button type="button" id="reassignSelectAllBtn">Tout sélectionner (filtrées)</button>
-            <button type="button" id="reassignClearBtn">Tout désélectionner</button>
-          </div>
-          <p class="muted" id="reassignCount" style="margin:8px 0 0"></p>
-          <div id="reassignList" class="reassign-list"></div>
-
-          <div class="admin-subbox" style="margin-top:12px">
-            <div class="row" style="align-items:flex-end">
+            <div class="row">
               <div>
-                <label for="reassignTargetOwner" style="margin-top:0">Attribuer à</label>
-                <select id="reassignTargetOwner"></select>
+                <label for="reassignSectorFilter" style="margin-top:0">Filtrer par secteur</label>
+                <select id="reassignSectorFilter">
+                  <option value="all">Tous les secteurs</option>
+                </select>
               </div>
               <div>
-                <label for="reassignTargetSector" style="margin-top:0">Secteur</label>
-                <select id="reassignTargetSector"></select>
-              </div>
-              <div>
-                <button type="button" class="primary" id="reassignApplyBtn" style="width:100%">Réaffecter la sélection</button>
+                <label for="reassignOwnerFilter" style="margin-top:0">Filtrer par pompier</label>
+                <select id="reassignOwnerFilter">
+                  <option value="all">Tous les pompiers</option>
+                </select>
               </div>
             </div>
-            <p class="muted" id="reassignStatus" style="margin:6px 0 0"></p>
+
+            <div class="row" style="margin-top:8px">
+              <button type="button" id="reassignSelectAllBtn">Tout sélectionner (filtrées)</button>
+              <button type="button" id="reassignClearBtn">Tout désélectionner</button>
+            </div>
+            <p class="muted" id="reassignCount" style="margin:8px 0 0"></p>
+            <div id="reassignList" class="reassign-list"></div>
+
+            <div class="admin-subbox" style="margin-top:12px">
+              <div class="row" style="align-items:flex-end">
+                <div>
+                  <label for="reassignTargetOwner" style="margin-top:0">Attribuer à</label>
+                  <select id="reassignTargetOwner"></select>
+                </div>
+                <div>
+                  <label for="reassignTargetSector" style="margin-top:0">Secteur</label>
+                  <select id="reassignTargetSector"></select>
+                </div>
+                <div>
+                  <button type="button" class="primary" id="reassignApplyBtn" style="width:100%">Réaffecter la sélection</button>
+                </div>
+              </div>
+              <p class="muted" id="reassignStatus" style="margin:6px 0 0"></p>
+            </div>
           </div>
         </section>
 
         <section class="panel" id="addressFormPanel">
-          <h2 id="formTitle">Ajouter une adresse</h2>
-          <div class="row" style="margin-bottom:8px">
+          <div class="collapsible-head">
+            <h2 id="formTitle">Ajouter une adresse</h2>
+            <button type="button" class="toggle-soft-btn" id="toggleAddressFormBtn" aria-expanded="false">Afficher</button>
+          </div>
+          <div id="addressFormBody" class="hidden">
+            <div class="row" style="margin-bottom:8px">
             <button class="primary" id="gpsBtn" type="button">📍 Récupérer mon adresse GPS</button>
             <button id="buildingLotBtn" type="button">🏢 + Ajouter un lot / appartement</button>
           </div>
@@ -1054,6 +1064,7 @@
               <button id="cancelBtn" class="hidden" type="button">Annuler la modification</button>
             </div>
           </form>
+          </div>
         </section>
 
         <section class="panel" id="addressPanel">
@@ -1473,6 +1484,8 @@
     bindCollapseToggle('togglePompierSummaryBtn', 'pompierSummaryCollapsible', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleSectorSummaryBtn', 'sectorSummaryCollapsible', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleAdminSectorsBtn', 'adminSectorsBody', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleAdminReassignBtn', 'adminReassignBody', 'Afficher', 'Masquer');
+    bindCollapseToggle('toggleAddressFormBtn', 'addressFormBody', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleChangePinBtn', 'changePinBody', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleAdminProfilesBtn', 'adminProfilesBody', 'Afficher', 'Masquer');
     bindCollapseToggle('toggleExportPanelBtn', 'exportPanelBody', 'Afficher', 'Masquer');
@@ -5332,6 +5345,11 @@
         if ($('formTitle')) $('formTitle').textContent = 'Modifier l’adresse';
         if ($('submitBtn')) $('submitBtn').textContent = 'Enregistrer les modifications';
         $('cancelBtn')?.classList.remove('hidden');
+        $('addressFormBody')?.classList.remove('hidden');
+        if ($('toggleAddressFormBtn')) {
+          $('toggleAddressFormBtn').textContent = 'Masquer';
+          $('toggleAddressFormBtn').setAttribute('aria-expanded', 'true');
+        }
         $('addressListContent')?.classList.remove('hidden');
         if ($('listToggle')) {
           $('listToggle').textContent = 'Masquer les adresses';
