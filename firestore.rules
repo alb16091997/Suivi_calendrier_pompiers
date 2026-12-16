@@ -85,5 +85,12 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
+
+    // Journal d'audit des actions sensibles (Admin) — écriture seule, immuable
+    match /auditLogs/{logId} {
+      allow read: if isAdmin() || isBureauAmicale();
+      allow create: if isAdmin();
+      allow update, delete: if false;
+    }
   }
 }

@@ -11,7 +11,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <title>Suivi des calendriers des pompiers</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://unpkg.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://data.geopf.fr https://api-adresse.data.gouv.fr https://www.google-analytics.com https://region1.google-analytics.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; font-src 'self' data:; object-src 'none'; base-uri 'self';">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <style>
     * { box-sizing: border-box; }
     html { overflow-x: clip; }
@@ -1539,8 +1540,8 @@
     </div>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
@@ -2665,9 +2666,22 @@
           userTarget,
           globalTarget,
           campaignEndAt,
-          sumupAffiliateKey,
           sumupCheckoutEndpoint
         }));
+      } catch (_) {}
+    }
+
+    async function logAdminAudit(action, details = {}) {
+      if (!isAdmin() || !currentUser || navigator.onLine === false) return;
+      try {
+        const logId = 'aud_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        await setDoc(doc(db, 'auditLogs', logId), {
+          action: String(action || ''),
+          actorId: currentUser.id,
+          actorName: currentUser.name || '',
+          createdAt: new Date().toISOString(),
+          details
+        });
       } catch (_) {}
     }
 
@@ -3244,8 +3258,17 @@
           const gData = globalSnap.data() || {};
           if (canViewGlobal()) globalTarget = Number(gData.globalTargetQty || 0);
           if (gData.campaignEndAt) campaignEndAt = String(gData.campaignEndAt).trim();
-          sumupAffiliateKey = String(gData.sumupAffiliateKey || '').trim();
-          sumupCheckoutEndpoint = String(gData.sumupCheckoutEndpoint || '').trim();
+          if (gData.sumupAffiliateKey && !sumupAffiliateKey) sumupAffiliateKey = String(gData.sumupAffiliateKey).trim();
+          if (gData.sumupCheckoutEndpoint && !sumupCheckoutEndpoint) sumupCheckoutEndpoint = String(gData.sumupCheckoutEndpoint).trim();
+        }
+      } catch (_) {}
+
+      try {
+        const sumupSnap = await getDoc(doc(db, 'config', 'sumup'));
+        if (sumupSnap.exists()) {
+          const sData = sumupSnap.data() || {};
+          sumupAffiliateKey = String(sData.sumupAffiliateKey || '').trim();
+          sumupCheckoutEndpoint = String(sData.sumupCheckoutEndpoint || '').trim();
         }
       } catch (_) {}
 
@@ -4768,14 +4791,16 @@
       sumupCheckoutEndpoint = String($('sumupCheckoutEndpointInput')?.value || '').trim();
       saveLocalSnapshot();
       syncSumupPanelVisibility();
-      await syncDocOrQueue('config', 'global', {
-        globalTargetQty: globalTarget,
-        campaignEndAt: campaignEndAt || getDefaultCampaignEndIso(),
+      await syncDocOrQueue('config', 'sumup', {
         sumupAffiliateKey,
         sumupCheckoutEndpoint
-      }, 'config/global');
+      }, 'config/sumup');
+      await logAdminAudit('sumup_config_updated', {
+        hasAffiliateKey: Boolean(sumupAffiliateKey),
+        hasCheckoutEndpoint: Boolean(sumupCheckoutEndpoint)
+      });
       if ($('sumupConfigStatus')) {
-        $('sumupConfigStatus').textContent = 'Configuration SumUp enregistrée et partagée avec l’amicale.';
+        $('sumupConfigStatus').textContent = 'Configuration SumUp enregistrée dans config/sumup.';
       }
       say('Configuration SumUp enregistrée.');
     });
@@ -4877,8 +4902,8 @@
         saySignup('Veuillez saisir un numéro de matricule valide (lettres ou chiffres).', 'error');
         return;
       }
-      if (pinClean.length < 4) {
-        saySignup('Le code PIN doit contenir au moins 4 caractères.', 'error');
+      if (pinClean.length < 6) {
+        saySignup('Le code PIN doit contenir au moins 6 caractères.', 'error');
         return;
       }
 
@@ -4925,8 +4950,8 @@
       if (!curPin || !nextPin || !confPin) {
         return say('Veuillez remplir les trois champs de code PIN.');
       }
-      if (nextPin.length < 4) {
-        return say('Le nouveau code PIN doit contenir au moins 4 caractères.');
+      if (nextPin.length < 6) {
+        return say('Le nouveau code PIN doit contenir au moins 6 caractères.');
       }
       if (nextPin !== confPin) {
         return say('La confirmation du nouveau code PIN ne correspond pas.');
@@ -5271,8 +5296,18 @@
       if ($('toggleLoginPin')) $('toggleLoginPin').textContent = isPassword ? 'Masquer' : 'Afficher';
     });
 
+    let loginFailedAttempts = 0;
+    let loginLockUntil = 0;
+
     $('loginForm')?.addEventListener('submit', async e => {
       e.preventDefault();
+      const nowMs = Date.now();
+      if (nowMs < loginLockUntil) {
+        const waitSec = Math.ceil((loginLockUntil - nowMs) / 1000);
+        sayAuth(`Trop de tentatives échouées. Réessayez dans ${waitSec} s.`, 'error');
+        return;
+      }
+
       const rawId = $('loginId')?.value.trim() || '';
       const slugClean = normalizeMatriculeSlug(rawId);
       const pinInput = $('loginPin')?.value.trim() || '';
@@ -5292,11 +5327,19 @@
           matriculeToAuthEmail(slugClean),
           pinToAuthPassword(pinInput)
         );
+        loginFailedAttempts = 0;
+        loginLockUntil = 0;
         const profile = await ensureUserProfileDoc(cred.user, { matricule: rawId });
         await activateUserSession(profile);
         sayAuth('', 'ok');
-        say(`Bienvenue ${profile.name} ! Bonne tournée 🚒`);
+        const pinHint = pinInput.length < 6 ? ' Pensez à passer votre PIN à 6 caractères dans Gestion.' : '';
+        say(`Bienvenue ${profile.name} ! Bonne tournée 🚒${pinHint}`);
       } catch (err) {
+        loginFailedAttempts += 1;
+        if (loginFailedAttempts >= 5) {
+          loginLockUntil = Date.now() + 30 * 1000;
+          loginFailedAttempts = 0;
+        }
         const msg = (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')
           ? 'Identifiant, matricule ou code PIN incorrect.'
           : `Erreur connexion : ${err.message}`;
@@ -5319,8 +5362,8 @@
       const sector = $('newUserSector')?.value.trim() || '';
       const pin = $('newPin')?.value.trim() || '';
 
-      if (!slugClean || !name || pin.length < 4) {
-        return say('Renseignez un identifiant/matricule valide, un nom et un PIN (4 caractères min.).');
+      if (!slugClean || !name || pin.length < 6) {
+        return say('Renseignez un identifiant/matricule valide, un nom et un PIN (6 caractères min.).');
       }
 
       try {
