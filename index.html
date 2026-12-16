@@ -381,12 +381,11 @@
     .msg-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
     .hidden { display: none !important; }
 
-    /* Mode terrain rapide : masque tout sauf la saisie d'adresse et le tri GPS */
+    /* Mode terrain rapide : masque tout sauf la saisie d'adresse, le tri GPS et la carte */
     body.field-focus-mode header,
     body.field-focus-mode .topbar,
     body.field-focus-mode .tabs,
     body.field-focus-mode #dashboardView,
-    body.field-focus-mode #mapView,
     body.field-focus-mode #memberCardView,
     body.field-focus-mode #adminSectorsPanel,
     body.field-focus-mode #adminReassignPanel,
@@ -403,6 +402,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 8px;
       background: #fffbeb;
       border: 1.5px solid #f59e0b;
@@ -414,6 +414,12 @@
       font-size: .88rem;
       font-weight: 700;
       color: #92400e;
+    }
+    .field-focus-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .field-focus-bar button {
       width: auto;
@@ -816,6 +822,14 @@
         <button id="memberCardTab" type="button">🪪 Ma Carte SP</button>
       </nav>
 
+      <div id="fieldFocusBanner" class="field-focus-bar hidden">
+        <span>⚡ Mode terrain rapide actif</span>
+        <div class="field-focus-actions">
+          <button type="button" id="fieldFocusMapToggleBtn">🗺️ Carte</button>
+          <button type="button" id="exitFieldFocusBtn">Afficher tout</button>
+        </div>
+      </div>
+
       <!-- ONGLET 1 (PAR DÉFAUT) : TABLEAUX DE BORD -->
       <div id="dashboardView">
         <section class="panel">
@@ -919,11 +933,6 @@
 
       <!-- ONGLET 2 : GESTION DES ADRESSES -->
       <div id="homeView" class="hidden">
-        <div id="fieldFocusBanner" class="field-focus-bar hidden">
-          <span>⚡ Mode terrain rapide actif</span>
-          <button type="button" id="exitFieldFocusBtn">Afficher tout</button>
-        </div>
-
         <section class="panel admin-only" id="adminSectorsPanel">
           <div class="collapsible-head">
             <h2>Secteurs, préchargement BAN & SumUp</h2>
@@ -1972,7 +1981,7 @@
     }
 
     function setActiveTab(tabName) {
-      if (fieldFocusMode && tabName !== 'home') {
+      if (fieldFocusMode && tabName !== 'home' && tabName !== 'map') {
         setFieldFocusMode(false);
       }
 
@@ -1990,6 +1999,11 @@
       $('dashboardTab')?.classList.toggle('active', isDash);
       $('mapTab')?.classList.toggle('active', isMap);
       $('memberCardTab')?.classList.toggle('active', isCard);
+
+      const fieldMapBtn = $('fieldFocusMapToggleBtn');
+      if (fieldMapBtn) {
+        fieldMapBtn.textContent = isMap ? '📋 Adresses' : '🗺️ Carte';
+      }
 
       if (isMap) {
         initMapIfNeeded();
@@ -2018,15 +2032,11 @@
       $('fieldFocusBanner')?.classList.toggle('hidden', !fieldFocusMode);
 
       if (fieldFocusMode) {
-        $('homeView')?.classList.remove('hidden');
-        $('dashboardView')?.classList.add('hidden');
-        $('mapView')?.classList.add('hidden');
-        $('memberCardView')?.classList.add('hidden');
-        $('homeTab')?.classList.add('active');
-        $('dashboardTab')?.classList.remove('active');
-        $('mapTab')?.classList.remove('active');
-        $('memberCardTab')?.classList.remove('active');
-        $('address')?.focus({ preventScroll: true });
+        const alreadyOnMap = $('mapView') && !$('mapView').classList.contains('hidden');
+        setActiveTab(alreadyOnMap ? 'map' : 'home');
+        if (!alreadyOnMap) {
+          $('address')?.focus({ preventScroll: true });
+        }
       }
     }
 
@@ -4262,6 +4272,10 @@
 
     $('fieldFocusToggleBtn')?.addEventListener('click', () => {
       setFieldFocusMode(!fieldFocusMode);
+    });
+    $('fieldFocusMapToggleBtn')?.addEventListener('click', () => {
+      const onMap = $('mapView') && !$('mapView').classList.contains('hidden');
+      setActiveTab(onMap ? 'home' : 'map');
     });
     $('exitFieldFocusBtn')?.addEventListener('click', () => {
       setFieldFocusMode(false);
