@@ -2636,15 +2636,32 @@
       });
     }
 
+    function clearSensitiveLocalStorage() {
+      try {
+        localStorage.removeItem(OFFLINE_CACHE_KEY);
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith(MEMBER_CARD_FILE_STORAGE_PREFIX)) {
+            toRemove.push(key);
+          }
+        }
+        toRemove.forEach(k => localStorage.removeItem(k));
+      } catch (_) {}
+    }
+
     function saveLocalSnapshot() {
       try {
+        const allowGlobal = canViewGlobal();
+        const safeUsers = allowGlobal ? users : (currentUser ? [currentUser] : []);
+        const safeRecords = allowGlobal ? allCloudRecords : records;
         localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify({
-          users,
+          users: safeUsers,
           sectors,
           sectorZones,
           historyN1Records,
           historyN1Meta,
-          allCloudRecords,
+          allCloudRecords: safeRecords,
           userTarget,
           globalTarget,
           campaignEndAt,
@@ -3048,8 +3065,44 @@
       return profile;
     }
 
+    function sanitizeMemberCardForCloud(card) {
+      if (!card || typeof card !== 'object') return null;
+      const cleaned = {
+        adherentNum: String(card.adherentNum || '').trim(),
+        year: String(card.year || '').trim(),
+        grade: String(card.grade || '').trim(),
+        fullName: String(card.fullName || '').trim(),
+        status: String(card.status || '').trim(),
+        birthDate: String(card.birthDate || '').trim(),
+        cis: String(card.cis || '').trim(),
+        udsp: String(card.udsp || '').trim()
+      };
+      return Object.values(cleaned).some(Boolean) ? cleaned : null;
+    }
+
     async function loadUsersFromCloud() {
       try {
+        if (!canViewGlobal() && currentUser?.id) {
+          const selfSnap = await getDoc(doc(db, 'users', currentUser.id));
+          if (selfSnap.exists()) {
+            const u = selfSnap.data() || {};
+            const selfProfile = {
+              id: currentUser.id,
+              matricule: String(u.matricule || currentUser.matricule || currentUser.id).trim(),
+              name: u.name || currentUser.name || currentUser.id,
+              role: u.role === 'admin' ? 'admin' : 'user',
+              bureauAmicale: u.bureauAmicale === true,
+              sector: String(u.sector || '').trim(),
+              memberCard: u.memberCard || null
+            };
+            users = [selfProfile];
+          } else {
+            users = [currentUser];
+          }
+          saveLocalSnapshot();
+          return;
+        }
+
         const snap = await getDocs(collection(db, 'users'));
         const list = [];
         snap.forEach(d => {
@@ -3083,7 +3136,7 @@
         role: userObj.role === 'admin' ? 'admin' : 'user',
         bureauAmicale: userObj.bureauAmicale === true,
         sector: String(userObj.sector || '').trim(),
-        memberCard: userObj.memberCard || null
+        memberCard: sanitizeMemberCardForCloud(userObj.memberCard)
       };
       saveLocalSnapshot();
       return syncDocOrQueue('users', userObj.id, payload, `users/${userObj.id}`);
@@ -3723,7 +3776,9 @@
       stopLiveGpsTracking();
       resetZoneDraftState();
       setFieldFocusMode(false);
+      clearSensitiveLocalStorage();
       currentUser = null;
+      users = [];
       records = [];
       allCloudRecords = [];
       editing = null;
@@ -4315,20 +4370,26 @@
           const parsed = parseSpCardText(extractedText);
 
           const previewImage = await renderPdfDataUrlToCanvas(dataUrl, wrap);
-          parsed.previewImage = previewImage;
+          try {
+            if (!localStorage.getItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id) && previewImage) {
+              localStorage.setItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id, previewImage);
+            }
+          } catch (_) {}
 
           fillMemberCardForm(parsed);
-          currentUser.memberCard = parsed;
+          currentUser.memberCard = sanitizeMemberCardForCloud(parsed);
           await saveUserToCloud(currentUser);
           await renderMemberCardPreview();
           if ($('memberCardImportStatus')) $('memberCardImportStatus').textContent = `Carte PDF importée et affichée (${file.name}).`;
           say('Carte Sapeurs-Pompiers importée et affichée.');
         } else {
           const previewImage = await createCompressedImagePreview(dataUrl);
-          currentUser.memberCard = {
-            ...(currentUser.memberCard || {}),
-            previewImage
-          };
+          try {
+            if (previewImage) {
+              localStorage.setItem(MEMBER_CARD_FILE_STORAGE_PREFIX + currentUser.id, previewImage);
+            }
+          } catch (_) {}
+          currentUser.memberCard = sanitizeMemberCardForCloud(currentUser.memberCard);
           await saveUserToCloud(currentUser);
           await renderMemberCardPreview();
           if ($('memberCardImportStatus')) $('memberCardImportStatus').textContent = `Image de carte importée et affichée (${file.name}).`;

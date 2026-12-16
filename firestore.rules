@@ -1,0 +1,89 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userDoc().role == 'admin';
+    }
+
+    function isBureauAmicale() {
+      return isSignedIn() && userDoc().bureauAmicale == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Profils utilisateurs : lecture limitée au propriétaire, à l'Admin et au Bureau amicale
+    match /users/{userId} {
+      allow read: if isAdmin() || isBureauAmicale() || isOwner(userId);
+      allow create: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.role == 'user'
+        && request.resource.data.bureauAmicale == false
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.bureauAmicale == resource.data.bureauAmicale
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Fiches d'adresses :
+    // - Admin : accès complet (import BAN, réaffectation, correction, suppression)
+    // - Pompier : création pour soi, modification/suppression de ses fiches,
+    //   ou prise en charge d'une fiche non affectée (pompierId vide)
+    match /records/{recordId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || (
+        isSignedIn() && request.resource.data.pompierId == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.pompierId == request.auth.uid
+          || (
+            (resource.data.pompierId == '' || resource.data.pompierId == null)
+            && request.resource.data.pompierId == request.auth.uid
+          )
+        )
+      );
+      allow delete: if isAdmin() || (
+        isSignedIn() && resource.data.pompierId == request.auth.uid
+      );
+    }
+
+    // Objectifs individuels
+    match /userTargets/{userId} {
+      allow read, write: if isAdmin() || isOwner(userId);
+    }
+
+    // Référentiels partagés en lecture, écriture réservée à l'Admin
+    match /sectors/{sectorId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /sectorZones/{zoneId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /history_n1/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
